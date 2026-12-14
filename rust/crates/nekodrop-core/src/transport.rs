@@ -58,7 +58,7 @@ impl Launch {
 
     fn applet_name(&self) -> Option<&'static str> {
         if self.plugin.is_some() {
-            return None;
+            return Some("plugin-host");
         }
         match self.name.as_str() {
             "airdrop" => Some("airdrop"),

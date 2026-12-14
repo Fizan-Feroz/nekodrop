@@ -23,6 +23,7 @@ const APPLETS: &[&str] = &[
     "service",
     "cli",
     "flclash-link",
+    "plugin-host",
 ];
 
 fn applet_from_argv0(argv0: Option<&str>) -> Option<&'static str> {
@@ -37,6 +38,7 @@ fn applet_from_argv0(argv0: Option<&str>) -> Option<&'static str> {
         "nekodrop-service" | "nekodrop-service-rs" => Some("service"),
         "nekodrop-cli" => Some("cli"),
         "nekodrop-flclash-link" => Some("flclash-link"),
+        "nekodrop-plugin-host" => Some("plugin-host"),
         _ => None,
     }
 }
@@ -51,6 +53,7 @@ fn dispatch(applet: &str, args: Vec<String>) -> Option<ExitCode> {
         "service" | "service-rs" => Some(nekodrop_service::run_from_args(args)),
         "cli" => Some(nekodrop_cli::run_from_args(args)),
         "flclash-link" => Some(nekodrop_flclash_link::run_from_args(args)),
+        "plugin-host" => Some(nekodrop_core::sandbox_host::run_from_args(args)),
         _ => None,
     }
 }
@@ -65,6 +68,7 @@ fn run_all_selftests() -> ExitCode {
         ("mta", &["--selftest"]),
         ("xiaomi", &["--selftest"]),
         ("cli", &["selftest"]),
+        ("plugin-host", &["--selftest"]),
     ];
     for (applet, args) in checks {
         let owned: Vec<String> = args.iter().map(|s| (*s).to_string()).collect();

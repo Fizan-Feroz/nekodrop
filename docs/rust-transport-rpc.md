@@ -59,19 +59,18 @@ Track `protocol.event` frames by protocol and `data.id` for the final outcome.
   order on the dispatcher thread so final transfer outcomes are never overtaken by
   disconnect cleanup.
 
-Only the installed `nekodrop-plugin-host.exe` relay may launch third-party modules.
-It resolves the installed manifest and uses the existing Windows AppContainer launcher.
+Only the installed `nekodrop-engine.exe plugin-host` relay may launch third-party modules.
+It resolves the installed manifest and uses the native Rust Windows AppContainer launcher.
 A missing relay or sandbox failure leaves the module offline.
 
 ## Windows smoke test
 
-Build the debug CLI, LocalSend and sandbox relay, then run the test from the repo root.
+Build the debug CLI, engine, and LocalSend, then run the test from the repo root.
 
 ```powershell
-cargo build --locked --manifest-path rust/Cargo.toml -p nekodrop-cli -p nekodrop-localsend
-dotnet build app/NekoDrop.PluginHost
+cargo build --locked --manifest-path rust/Cargo.toml -p nekodrop-cli -p nekodrop-engine -p nekodrop-localsend
 dotnet build app/client
-python scripts/test-rust-transports.py --desktop --localsend
+cargo run --locked --manifest-path rust/Cargo.toml -p nekodrop-xtask -- test-rust-transports --desktop --localsend
 ```
 
 The test uses a stand-in AirDrop executable and a temporary AppContainer module.
@@ -83,9 +82,10 @@ multicast discovery. It can run alongside an installed client on 53317.
 - AirDrop, LocalSend, Quick Share, Huawei Share and MTA v2 are Rust workers.
   Missing CLI: normal startup stops with a repair message. Missing worker:
   that protocol cannot start. Neither path activates a substitute engine.
-- Windows adapters in C# include WPF, QuickShareBluetooth (WinRT BLE/GATT/RFCOMM
-  relay) and nekodrop-plugin-host.exe (AppContainer). Third-party packages must
-  provide an exe entry. The host does not launch Python.
+- Windows adapters in C# include WPF and QuickShareBluetooth (WinRT BLE/GATT/RFCOMM
+  relay). The AppContainer plugin sandbox now runs natively in Rust
+  (`nekodrop-engine.exe plugin-host`). Third-party packages must provide an exe
+  entry. The host does not launch Python.
 - MTA v2 scans BLE service data 3333/3334, advertises 8881, negotiates GATT
   service 9999, then uses WSS and HTTPS ZIP on TCP 38771–38779. The C# MtaEngine
   is now static: identifiers, read-only diagnostics and legacy test helpers only.

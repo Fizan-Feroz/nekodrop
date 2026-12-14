@@ -134,14 +134,10 @@ foreach ($f in 'signtool.exe', 'signtool.exe.manifest', 'mssign32.dll', 'wintrus
 
 
 'Windows client'
-# Only the WPF UI and plugin sandbox need the .NET runtime.
+# Only the WPF UI still needs the .NET runtime; plugin-host now lives in nekodrop-engine.exe.
 $publishArgs = '--self-contained', 'true', '-p:PublishSingleFile=false', '-p:DebugType=none'
 dotnet publish "$repo\app\client\NekoDrop.csproj" -c Release -o $stage --nologo -v q @publishArgs
 if ($LASTEXITCODE -ne 0) { throw 'client publish failed' }
-
-dotnet publish "$repo\app\NekoDrop.PluginHost\NekoDrop.PluginHost.csproj" -c Release -o "$repo\build\publish-plugin-host" --nologo -v q @publishArgs
-if ($LASTEXITCODE -ne 0) { throw 'Sandbox relay publish failed' }
-Copy-Item "$repo\build\publish-plugin-host\nekodrop-plugin-host.*" $stage -Force
 
 'rust backend (unified nekodrop-engine + GPL-3.0 nekodrop-huaweishare + flclash-link GUI shim)'
 $cargo = (Get-Command cargo -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
