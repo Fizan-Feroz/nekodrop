@@ -22,7 +22,7 @@ public static class RustCoreBridge
 
     public static bool HasApplet(string root, string applet)
     {
-        if (applet is "airdrop" or "localsend" or "mta" or "quickshare" or "xiaomi" or "cli" or "service" or "flclash-link"
+        if (applet is "airdrop" or "localsend" or "mta" or "quickshare" or "xiaomi" or "cli" or "service" or "flclash-link" or "plugin-host"
             && File.Exists(Path.Combine(root, "nekodrop-engine.exe")))
             return true;
         return File.Exists(Path.Combine(root, $"nekodrop-{applet}.exe"));

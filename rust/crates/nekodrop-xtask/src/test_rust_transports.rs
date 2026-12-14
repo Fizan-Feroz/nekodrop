@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-//! Windows smoke test after building debug `nekodrop-cli` and `NekoDrop.PluginHost`.
+//! Windows smoke test after building debug `nekodrop-cli` and `nekodrop-engine`.
 //! Rust port of `scripts/test-rust-transports.py`.
 
 use crate::util::{find_repo_root, Result};
@@ -261,12 +261,13 @@ pub fn run(args: &[String]) -> Result<()> {
 fn run_inner(app: &Path, module: &str, with_localsend: bool, with_desktop: bool) -> Result<()> {
     let root = find_repo_root()?;
     let debug = root.join("rust/target/debug");
-    let host = root.join("app/NekoDrop.PluginHost/bin/Debug/net8.0-windows10.0.19041.0/win-x64");
 
     let cli = app.join("nekodrop-cli.exe");
     fs::copy(debug.join("nekodrop-cli.exe"), &cli)
         .map_err(|e| format!("copy nekodrop-cli.exe: {e}"))?;
-    copy_dir_files(&host, app, false)?;
+    let engine_src = debug.join("nekodrop-engine.exe");
+    fs::copy(&engine_src, app.join("nekodrop-plugin-host.exe"))
+        .map_err(|e| format!("copy nekodrop-engine.exe as nekodrop-plugin-host.exe: {e}"))?;
 
     let folder = app.join("plugins").join(module);
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;

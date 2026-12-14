@@ -420,7 +420,9 @@ function Clear-NekoLegacyPayload([string]$Root) {
   if (Test-Path -LiteralPath (Join-Path $base.FullName 'nekodrop-engine.exe') -PathType Leaf) {
     foreach ($file in 'nekodrop-airdrop.exe', 'nekodrop-localsend.exe', 'nekodrop-mta.exe',
                       'nekodrop-quickshare.exe', 'nekodrop-xiaomi.exe',
-                      'nekodrop-service-rs.exe', 'nekodrop-cli.exe') {
+                      'nekodrop-service-rs.exe', 'nekodrop-cli.exe',
+                      'nekodrop-plugin-host.exe', 'nekodrop-plugin-host.dll',
+                      'nekodrop-plugin-host.deps.json', 'nekodrop-plugin-host.runtimeconfig.json') {
       $path = Join-Path $base.FullName $file
       if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop }
     }
