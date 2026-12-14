@@ -3,6 +3,7 @@
 
 pub mod airdrop_engine;
 pub mod daemon;
+pub mod firmware;
 pub mod history;
 pub mod identity;
 pub mod media_and_folders;

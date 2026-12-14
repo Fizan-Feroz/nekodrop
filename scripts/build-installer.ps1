@@ -1,16 +1,20 @@
 # Builds every part of nekodrop, stages it in build\stage, and makes
 # build\nekodrop-<version>-setup.exe with Inno Setup 6 (or a zip without it).
-#   radio\    nekodrop-radio.exe (Intel) + Intel firmware, nekodrop-radio-rtl.exe (RTL8852CE),
-#             nekodrop-radio-rtw89.exe (RTL8922AE) + Realtek firmware,
-#             nekodrop-radio-mt.exe (MT7902) + nekodrop-radio-mtk.exe (MT7922/MT7921/MT7920) + MediaTek firmware
+#   radio\    nekodrop-radio.exe (Intel), nekodrop-radio-rtl.exe (RTL8852CE/BE/8822CE/8832CU),
+#             nekodrop-radio-rtw89.exe (RTL8922AE), nekodrop-radio-mt.exe (MT7902/MT7925/MT7927),
+#             nekodrop-radio-mtk.exe (MT7922/MT7921/MT7920); firmware blobs are fetched on demand
+#             by PCI/USB device ID during install unless -BundleFirmware is specified
 #   awdl\     awdld.exe (winawdl's AWDL daemon, OWL) + wintun.dll
-#   nekodrop-airdrop.exe, nekodrop-localsend.exe, nekodrop-mta.exe, nekodrop-quickshare.exe,
-#   nekodrop-huaweishare.exe, nekodrop-xiaomi.exe  native Rust protocol workers
+#   nekodrop-engine.exe (unified GPL-2.0 Rust binary: airdrop/localsend/mta/quickshare/xiaomi/service/cli/flclash-link),
+#   nekodrop-huaweishare.exe (standalone GPL-3.0 worker), nekodrop-flclash-link.exe (GUI shim)
 #   driver\   the register-proxy UMDF driver package (signed on the target PC)
-#   nekodrop.exe (client), nekodrop-service-rs.exe (service), install/uninstall scripts
+#   nekodrop.exe (client), install/uninstall scripts
 # -Offline skips the downloads (TAP-Windows) and uses what
 # build\downloads already holds.
-param([switch]$Offline, [string]$TapVersion = '9.24.7-I601')
+# -BundleFirmware copies every vendor's firmware blobs into the installer (~50 MB)
+# for air-gapped offline installations; by default install.ps1 downloads only the
+# SHA-256-verified blobs required by the PC's detected Wi-Fi card.
+param([switch]$Offline, [switch]$BundleFirmware, [string]$TapVersion = '9.24.7-I601')
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\toolchain.ps1"
 $repo = Split-Path $PSScriptRoot -Parent
@@ -24,7 +28,11 @@ New-Item -ItemType Directory -Force $stage, $downloads | Out-Null
 & "$PSScriptRoot\build-radio.ps1" | Out-Null
 New-Item -ItemType Directory -Force "$stage\radio\firmware" | Out-Null
 Copy-Item "$repo\build\iwxradio\winawdl_radio.exe" "$stage\radio\nekodrop-radio.exe"
-Copy-Item "$repo\build\iwxradio\firmware\*" "$stage\radio\firmware\"
+if ($BundleFirmware) {
+  Copy-Item "$repo\build\iwxradio\firmware\*" "$stage\radio\firmware\"
+} elseif (Test-Path "$repo\build\iwxradio\firmware\LICENSE.iwlwifi-firmware") {
+  Copy-Item "$repo\build\iwxradio\firmware\LICENSE.iwlwifi-firmware" "$stage\radio\firmware\"
+}
 
 'radio (Realtek RTL8852BE/RTL8852CE)'
 & "$PSScriptRoot\build-radio-rtl.ps1"
@@ -36,23 +44,29 @@ Copy-Item $rtlRadio "$stage\radio\nekodrop-radio-rtl.exe"
 & "$PSScriptRoot\build-radio-rtw89.ps1" | Out-Null
 $rtw89Build = "$repo\build\rtw89radio"
 Copy-Item "$rtw89Build\nekodrop-radio-rtw89.exe" "$stage\radio\"
-Copy-Item "$rtw89Build\firmware\rtw8922a_fw*.bin" "$stage\radio\firmware\"
+if ($BundleFirmware) {
+  Copy-Item "$rtw89Build\firmware\rtw8922a_fw*.bin" "$stage\radio\firmware\"
+}
 
 'radio (MediaTek MT7902)'
 & "$PSScriptRoot\build-radio-mt.ps1" | Out-Null
 $mtBuild = "$repo\build\mtradio"
 Copy-Item "$mtBuild\nekodrop-radio-mt.exe" "$stage\radio\"
-Copy-Item "$mtBuild\firmware\WIFI_RAM_CODE_MT7902_1.bin", "$mtBuild\firmware\WIFI_MT7902_patch_mcu_1_1_hdr.bin" "$stage\radio\firmware\"
-Copy-Item "$mtBuild\firmware\WIFI_RAM_CODE_MT7925_1_1.bin", "$mtBuild\firmware\WIFI_MT7925_PATCH_MCU_1_1_hdr.bin" "$stage\radio\firmware\"
-Copy-Item "$mtBuild\firmware\WIFI_RAM_CODE_MT6639_2_1.bin", "$mtBuild\firmware\WIFI_MT6639_PATCH_MCU_2_1_hdr.bin" "$stage\radio\firmware\"
+if ($BundleFirmware) {
+  Copy-Item "$mtBuild\firmware\WIFI_RAM_CODE_MT7902_1.bin", "$mtBuild\firmware\WIFI_MT7902_patch_mcu_1_1_hdr.bin" "$stage\radio\firmware\"
+  Copy-Item "$mtBuild\firmware\WIFI_RAM_CODE_MT7925_1_1.bin", "$mtBuild\firmware\WIFI_MT7925_PATCH_MCU_1_1_hdr.bin" "$stage\radio\firmware\"
+  Copy-Item "$mtBuild\firmware\WIFI_RAM_CODE_MT6639_2_1.bin", "$mtBuild\firmware\WIFI_MT6639_PATCH_MCU_2_1_hdr.bin" "$stage\radio\firmware\"
+}
 
 'radio (MediaTek MT7922/MT7921/MT7920)'
 & "$PSScriptRoot\build-radio-mtk.ps1" | Out-Null
 $mtkBuild = "$repo\build\mtkradio"
 Copy-Item "$mtkBuild\nekodrop-radio-mtk.exe" "$stage\radio\"
-Copy-Item "$mtkBuild\firmware\WIFI_MT7922_patch_mcu_1_1_hdr.bin", "$mtkBuild\firmware\WIFI_RAM_CODE_MT7922_1.bin",
-          "$mtkBuild\firmware\WIFI_MT7961_patch_mcu_1a_2_hdr.bin", "$mtkBuild\firmware\WIFI_RAM_CODE_MT7961_1a.bin",
-          "$mtkBuild\firmware\WIFI_MT7961_patch_mcu_1_2_hdr.bin", "$mtkBuild\firmware\WIFI_RAM_CODE_MT7961_1.bin" "$stage\radio\firmware\"
+if ($BundleFirmware) {
+  Copy-Item "$mtkBuild\firmware\WIFI_MT7922_patch_mcu_1_1_hdr.bin", "$mtkBuild\firmware\WIFI_RAM_CODE_MT7922_1.bin",
+            "$mtkBuild\firmware\WIFI_MT7961_patch_mcu_1a_2_hdr.bin", "$mtkBuild\firmware\WIFI_RAM_CODE_MT7961_1a.bin",
+            "$mtkBuild\firmware\WIFI_MT7961_patch_mcu_1_2_hdr.bin", "$mtkBuild\firmware\WIFI_RAM_CODE_MT7961_1.bin" "$stage\radio\firmware\"
+}
 
 'awdl'
 & "$PSScriptRoot\build-awdl.ps1" -MinGW "$repo\third_party\winlibs\mingw64\bin" | Out-Null
@@ -129,35 +143,26 @@ dotnet publish "$repo\app\NekoDrop.PluginHost\NekoDrop.PluginHost.csproj" -c Rel
 if ($LASTEXITCODE -ne 0) { throw 'Sandbox relay publish failed' }
 Copy-Item "$repo\build\publish-plugin-host\nekodrop-plugin-host.*" $stage -Force
 
-'rust backend (nekodrop-airdrop, nekodrop-flclash-link, nekodrop-cli, nekodrop-service-rs)'
+'rust backend (unified nekodrop-engine + GPL-3.0 nekodrop-huaweishare + flclash-link GUI shim)'
 $cargo = (Get-Command cargo -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
 if (-not $cargo -and (Test-Path "$env:USERPROFILE\.cargo\bin\cargo.exe")) { $cargo = "$env:USERPROFILE\.cargo\bin\cargo.exe" }
 if (-not $cargo) { throw 'cargo not found: Rust toolchain is required to build the Rust backend workspace' }
 Push-Location "$repo\rust"
 try {
-  & $cargo build --release --locked --workspace
-  if ($LASTEXITCODE -ne 0) { throw 'Rust backend workspace build failed' }
+  & $cargo build --release --locked -p nekodrop-engine -p nekodrop-huaweishare -p nekodrop-flclash-shim
+  if ($LASTEXITCODE -ne 0) { throw 'Rust backend release build failed' }
 } finally { Pop-Location }
-Copy-Item "$repo\rust\target\release\nekodrop-airdrop.exe" "$stage\nekodrop-airdrop.exe" -Force
-Copy-Item "$repo\rust\target\release\nekodrop-flclash-link.exe" "$stage\nekodrop-flclash-link.exe" -Force
-Copy-Item "$repo\rust\target\release\nekodrop-cli.exe" "$stage\nekodrop-cli.exe" -Force
-Copy-Item "$repo\rust\target\release\nekodrop-service.exe" "$stage\nekodrop-service-rs.exe" -Force
-foreach ($protocol in 'localsend', 'mta', 'quickshare', 'huaweishare', 'xiaomi') {
-  Copy-Item "$repo\rust\target\release\nekodrop-$protocol.exe" $stage -Force
-  & "$stage\nekodrop-$protocol.exe" --selftest
-  if ($LASTEXITCODE -ne 0) { throw "Rust nekodrop-$protocol self-test failed" }
-}
-# The AirDrop engine's identity (Windows CNG) and TLS handshake, offline.
-& "$stage\nekodrop-airdrop.exe" --selftest
-if ($LASTEXITCODE -ne 0) { throw 'Rust nekodrop-airdrop self-test failed' }
+Copy-Item "$repo\rust\target\release\nekodrop-engine.exe" "$stage\nekodrop-engine.exe" -Force
+Copy-Item "$repo\rust\target\release\nekodrop-huaweishare.exe" "$stage\nekodrop-huaweishare.exe" -Force
+Copy-Item "$repo\rust\target\release\nekodrop-flclash-shim.exe" "$stage\nekodrop-flclash-link.exe" -Force
+& "$stage\nekodrop-engine.exe" --selftest
+if ($LASTEXITCODE -ne 0) { throw 'Rust nekodrop-engine self-test failed' }
+& "$stage\nekodrop-huaweishare.exe" --selftest
+if ($LASTEXITCODE -ne 0) { throw 'Rust nekodrop-huaweishare self-test failed' }
 & "$stage\nekodrop-flclash-link.exe" --selftest
-if ($LASTEXITCODE -ne 0) { throw 'Rust nekodrop-flclash-link self-test failed' }
-& "$stage\nekodrop-service-rs.exe" --selftest
-if ($LASTEXITCODE -ne 0) { throw 'Rust nekodrop-service-rs self-test failed' }
-& "$stage\nekodrop-cli.exe" selftest
-if ($LASTEXITCODE -ne 0) { throw 'Rust nekodrop-cli self-test failed' }
-& "$stage\nekodrop-cli.exe" verify-manifests "$repo"
-if ($LASTEXITCODE -ne 0) { throw 'Rust nekodrop-cli manifest verification failed' }
+if ($LASTEXITCODE -ne 0) { throw 'Rust nekodrop-flclash-link shim self-test failed' }
+& "$stage\nekodrop-engine.exe" cli verify-manifests "$repo"
+if ($LASTEXITCODE -ne 0) { throw 'Rust manifest verification failed' }
 # The WPF runtime pack ships satellite resources for 13 languages even though the
 # client lists 9 in SatelliteResourceLanguages (the property does not filter the
 # framework's satellites). Drop the rest: about 8 MB of the installed size.

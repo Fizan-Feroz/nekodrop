@@ -19,7 +19,7 @@ public sealed partial class App
         Protocols = new ProtocolHost(ProtocolCatalog.Create().Select(s => DesktopSpec(s)));
         if (desktop is null) return;
         desktop.Frame += frame => Dispatcher.BeginInvoke(() => DesktopFrame(frame));
-        if (File.Exists(Path.Combine(desktop.Root, "nekodrop-airdrop.exe")))
+        if (RustCoreBridge.HasApplet(desktop.Root, "airdrop"))
         {
             var air = new RustProtocol(desktop, "airdrop");
             _remote.Add("airdrop", air);
@@ -43,7 +43,7 @@ public sealed partial class App
         var probe = new RustProtocol(_desktop, spec.Name, plugin);
         string binary = plugin is not null ? "plugin-host" :
             spec.Name == XiaomiLyraShareEngine.ProtocolName ? "xiaomi" : probe.WireName;
-        if (!File.Exists(Path.Combine(_desktop.Root, $"nekodrop-{binary}.exe")))
+        if (!RustCoreBridge.HasApplet(_desktop.Root, binary))
             return Unavailable($"requires nekodrop-{binary}.exe");
         if (plugin is not null && !Path.GetFullPath(PluginHost.Root).Equals(
                 Path.Combine(_desktop.Root, "plugins"), StringComparison.OrdinalIgnoreCase))

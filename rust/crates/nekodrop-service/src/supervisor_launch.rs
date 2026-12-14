@@ -174,6 +174,10 @@ impl Supervisor {
         if self.lock().rt.epoch != epoch {
             return Ok(());
         }
+        if let Err(e) = self.hw.ensure_firmware(&c) {
+            self.log(&format!("firmware check failed: {e}"));
+            return Err(e);
+        }
         if !(self.lock().rt.proxy_ready || (c.started && card::taken_by_our_proxy(&c))) {
             let inf = c.inf_path.rsplit(['\\', '/']).next().unwrap_or_default();
             self.log(&format!("taking the card from {inf}"));

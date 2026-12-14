@@ -58,12 +58,39 @@ impl Job {
     }
 }
 pub fn run() -> Result<()> {
+    run_with_args(&std::env::args().skip(1).collect::<Vec<_>>())
+}
+
+pub fn run_with_args(args: &[String]) -> Result<()> {
     #[cfg(windows)]
     {
-        bluetooth::run()
+        bluetooth::run_with_args(args)
     }
     #[cfg(not(windows))]
     {
+        let _ = args;
         Err("MTA needs WinRT".into())
+    }
+}
+
+pub fn run_from_args(args: Vec<String>) -> std::process::ExitCode {
+    if args.iter().any(|s| s == "--selftest") {
+        return match selftest::run() {
+            Ok(()) => {
+                println!(r#"{{"mta_selftest":"passed"}}"#);
+                std::process::ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("Error: {e}");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
+    match run_with_args(&args) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            std::process::ExitCode::FAILURE
+        }
     }
 }

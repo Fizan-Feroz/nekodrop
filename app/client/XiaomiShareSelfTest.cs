@@ -105,13 +105,16 @@ internal static class XiaomiShareSelfTest
         });
 
 
-        var binary = Path.Combine(AppContext.BaseDirectory, "nekodrop-xiaomi.exe");
+        var engine = Path.Combine(AppContext.BaseDirectory, "nekodrop-engine.exe");
+        var useEngine = File.Exists(engine);
+        var binary = useEngine ? engine : Path.Combine(AppContext.BaseDirectory, "nekodrop-xiaomi.exe");
         var start = new ProcessStartInfo(binary)
         {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true,
             StandardOutputEncoding = Encoding.UTF8, StandardInputEncoding = new UTF8Encoding(false)
         };
+        if (useEngine) start.ArgumentList.Add("xiaomi");
         foreach (var arg in new[] { "--address", "127.0.0.1", "--folder", folder })
             start.ArgumentList.Add(arg);
         using var worker = Process.Start(start) ?? throw new IOException("no Xiaomi worker");

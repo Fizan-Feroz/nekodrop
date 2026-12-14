@@ -14,6 +14,8 @@ members = [
     "crates/nekodrop-core",
     "crates/nekodrop-cli",
     "crates/nekodrop-airdrop",
+    "crates/nekodrop-engine",
+    "crates/nekodrop-flclash-shim",
     "crates/nekodrop-xtask",
 ]
 
@@ -23,9 +25,19 @@ edition = "2021"
 license = "GPL-2.0-only"
 
 [profile.release]
+opt-level = "s"
 lto = "thin"
 strip = "symbols"
 codegen-units = 1
+# Keep hot crypto/compression crates at max speed while shrinking the rest.
+[profile.release.package.ring]
+opt-level = 3
+[profile.release.package.aes]
+opt-level = 3
+[profile.release.package.aes-gcm]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
 # Keep the default panic = "unwind" for std::panic::catch_unwind in nekodrop-service/src/card.rs.
 
 [workspace.dependencies]

@@ -372,11 +372,9 @@ impl Receiver {
     }
 }
 
-pub fn run() -> Result<()> {
+pub fn run_with_args(args: &[String]) -> Result<()> {
     unsafe { RoInitialize(RO_INIT_MULTITHREADED)? };
-    let opts = nekodrop_plugin_sdk::PluginLaunchOptions::parse(
-        &std::env::args().skip(1).collect::<Vec<_>>(),
-    );
+    let opts = nekodrop_plugin_sdk::PluginLaunchOptions::parse(args);
     let local: Ipv4Addr = opts.address.parse()?;
     if !local.is_private() {
         return Err("MTA requires a private LAN".into());

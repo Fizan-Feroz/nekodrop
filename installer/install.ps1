@@ -326,7 +326,7 @@ function Test-NekoDropFirewallProgram([string]$program, [string]$installDir) {
   $expanded = [Environment]::ExpandEnvironmentVariables($program.Trim().Trim('"')).Replace('/', '\')
   $root = [Environment]::ExpandEnvironmentVariables($installDir.Trim().Trim('"')).Replace('/', '\').TrimEnd('\')
   if ($root.Length -le 3) { return $false }
-  foreach ($rel in 'nekodrop-airdrop.exe', 'python\python.exe', 'NekoDrop.exe', 'awdld.exe', 'nekodrop-service-rs.exe', 'NekoDropService.exe') {
+  foreach ($rel in 'nekodrop-engine.exe', 'nekodrop-airdrop.exe', 'python\python.exe', 'NekoDrop.exe', 'awdld.exe', 'nekodrop-service-rs.exe', 'NekoDropService.exe') {
     if ($expanded.Equals("$root\$rel", [StringComparison]::OrdinalIgnoreCase)) { return $true }
   }
   return $false
@@ -415,6 +415,15 @@ function Clear-NekoLegacyPayload([string]$Root) {
   foreach ($file in "NekoDropService.exe","NekoDropService.dll","NekoDropService.deps.json","NekoDropService.runtimeconfig.json") {
     $path = Join-Path $base.FullName $file
     if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop }
+  }
+  # Upgrades from multi-exe Rust builds to unified nekodrop-engine.exe: reclaim ~25 MB.
+  if (Test-Path -LiteralPath (Join-Path $base.FullName 'nekodrop-engine.exe') -PathType Leaf) {
+    foreach ($file in 'nekodrop-airdrop.exe', 'nekodrop-localsend.exe', 'nekodrop-mta.exe',
+                      'nekodrop-quickshare.exe', 'nekodrop-xiaomi.exe',
+                      'nekodrop-service-rs.exe', 'nekodrop-cli.exe') {
+      $path = Join-Path $base.FullName $file
+      if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop }
+    }
   }
 }
 
@@ -666,6 +675,7 @@ if ($SelfTest) {
   if (-not (Test-NekoDropFirewallProgram 'C:\Program Files\nekodrop\python\python.exe' $fwTarget)) { $fail += 'exact python.exe path not matched' }
   if (-not (Test-NekoDropFirewallProgram '%ProgramFiles%\nekodrop\python\python.exe' ($env:ProgramFiles + '\nekodrop'))) { $fail += 'expanded ProgramFiles path not matched' }
   if (-not (Test-NekoDropFirewallProgram 'C:\Program Files\nekodrop\nekodrop-airdrop.exe' $fwTarget)) { $fail += 'AirDrop engine path not matched' }
+  if (-not (Test-NekoDropFirewallProgram 'C:\Program Files\nekodrop\nekodrop-engine.exe' $fwTarget)) { $fail += 'unified engine path not matched' }
   if (Test-NekoDropFirewallProgram 'C:\Python312\python.exe' $fwTarget) { $fail += 'unrelated python.exe matched' }
   if (Test-NekoDropFirewallProgram 'Any' $fwTarget) { $fail += 'Any program filter matched' }
   $fwSample = @(
@@ -747,8 +757,8 @@ if ($SelfTest) {
     $radio = Join-Path $imageDir 'radio'
     New-Item -ItemType Directory -Path $radio -Force | Out-Null
     # Upgrade cleanup removes only app payload; settings and user data survive.
-    $old = @("python\python.exe","quickshare\quickshare-bridge.py","huaweishare\huaweishare-bridge.py","pydeps\cryptography","NekoDropService.exe")
-    $keep = @("nekodrop-service-rs.exe","modules.json","user-notes.txt")
+    $old = @("python\python.exe","quickshare\quickshare-bridge.py","huaweishare\huaweishare-bridge.py","pydeps\cryptography","NekoDropService.exe","nekodrop-airdrop.exe","nekodrop-service-rs.exe","nekodrop-cli.exe")
+    $keep = @("nekodrop-engine.exe","nekodrop-huaweishare.exe","nekodrop-flclash-link.exe","modules.json","user-notes.txt")
     foreach ($name in $old + $keep) {
       $sample = Join-Path $imageDir $name
       [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($sample))
@@ -812,9 +822,17 @@ if (-not $isAdmin) {
 $Source = $PSScriptRoot
 # Reject incomplete packages before touching the running installation.
 if (-not $DryRun) {
-  foreach ($name in 'service-rs','cli','airdrop','localsend','quickshare','huaweishare','mta','xiaomi') {
-    $required = Join-Path $Source "nekodrop-$name.exe"
-    if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing native component: $required" }
+  $hasUnified = (Test-Path -LiteralPath (Join-Path $Source 'nekodrop-engine.exe') -PathType Leaf)
+  if ($hasUnified) {
+    foreach ($name in 'engine', 'huaweishare', 'flclash-link') {
+      $required = Join-Path $Source "nekodrop-$name.exe"
+      if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing native component: $required" }
+    }
+  } else {
+    foreach ($name in 'service-rs','cli','airdrop','localsend','quickshare','huaweishare','mta','xiaomi') {
+      $required = Join-Path $Source "nekodrop-$name.exe"
+      if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing native component: $required" }
+    }
   }
 }
 # The setup runs this hidden: keep a log, and say what failed through the exit
@@ -855,7 +873,8 @@ function Step($what, [scriptblock]$do) {
 }
 
 $pnpAll = @(Get-PnpDevice -PresentOnly)
-if (-not ($pnpAll | Where-Object { Test-SupportedWifiCard $_ })) {
+$supportedCards = @($pnpAll | Where-Object { Test-SupportedWifiCard $_ })
+if (-not $supportedCards.Count) {
   $cnviWifi7 = $pnpAll | Where-Object { Test-UnportedCnviRadio $_ } | Select-Object -First 1
   if ($cnviWifi7) { throw (Format-CnviWifi7Message $cnviWifi7) }
   $unportedBe211 = $pnpAll | Where-Object { Test-UnportedBe211 $_.InstanceId $_.FriendlyName } | Select-Object -First 1
@@ -882,8 +901,8 @@ if (-not ($pnpAll | Where-Object { Test-SupportedWifiCard $_ })) {
 function Stop-FromTarget {
   $root = [IO.Path]::GetFullPath($Target).TrimEnd('\') + '\'
   # Never by path under a drive root or a folder that is not nekodrop's.
-  $byPath = $root.Length -gt 4 -and ((Test-Path (Join-Path $root 'nekodrop-service-rs.exe')) -or (Test-Path (Join-Path $root 'NekoDropService.exe')) -or (Test-Path (Join-Path $root 'python\python.exe')))
-  $ours = @(Get-Process nekodrop, nekodrop-airdrop, nekodrop-radio, nekodrop-radio-rtl, nekodrop-radio-rtw89, nekodrop-radio-mt, nekodrop-radio-mtk, awdld, nekodrop-service-rs, NekoDropService -ErrorAction SilentlyContinue) +
+  $byPath = $root.Length -gt 4 -and ((Test-Path (Join-Path $root 'nekodrop-engine.exe')) -or (Test-Path (Join-Path $root 'nekodrop-service-rs.exe')) -or (Test-Path (Join-Path $root 'NekoDropService.exe')) -or (Test-Path (Join-Path $root 'python\python.exe')))
+  $ours = @(Get-Process nekodrop, nekodrop-engine, nekodrop-airdrop, nekodrop-radio, nekodrop-radio-rtl, nekodrop-radio-rtw89, nekodrop-radio-mt, nekodrop-radio-mtk, awdld, nekodrop-service-rs, NekoDropService -ErrorAction SilentlyContinue) +
           @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
               try { $byPath -and $_.Path -and $_.Path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) } catch { $false } })
   # Processes started from elsewhere that name the folder on their command
@@ -979,7 +998,8 @@ Step "copy to $Target" {
   if (-not $sameRoot) { Clear-NekoLegacyPayload $Target }
   # Upgrades from the Python AirDrop engine (before nekodrop-airdrop.exe): its
   # scripts and the Bluetooth beacon script it started are left over.
-  if ((Test-Path -LiteralPath (Join-Path $Source 'nekodrop-airdrop.exe')) -and
+  if (((Test-Path -LiteralPath (Join-Path $Source 'nekodrop-engine.exe')) -or
+       (Test-Path -LiteralPath (Join-Path $Source 'nekodrop-airdrop.exe'))) -and
       -not (Test-Path -LiteralPath (Join-Path $Source 'airdrop'))) {
     $oldEngine = Join-Path $Target 'airdrop'
     if (Test-Path -LiteralPath $oldEngine) { Remove-Item -LiteralPath $oldEngine -Recurse -Force -ErrorAction SilentlyContinue }
@@ -995,6 +1015,37 @@ Step "copy to $Target" {
                      (Join-Path $env:TEMP '.net\nekodrop')) {
     if (Test-Path -LiteralPath $cache) {
       Remove-Item -LiteralPath $cache -Recurse -Force -ErrorAction SilentlyContinue
+    }
+  }
+}
+
+Step 'fetch Wi-Fi firmware matching this PC (SHA-256 verified)' {
+  $fwDest = Join-Path $Target 'radio\firmware'
+  $fwCache = Join-Path $Source 'radio\firmware'
+  $deviceArgs = @()
+  foreach ($card in $supportedCards) {
+    $c = Classify-WifiCard $card.InstanceId $card.FriendlyName
+    if ($c.VendorId -and $c.DeviceId) {
+      $deviceArgs += '--device'
+      $deviceArgs += "$($c.VendorId):$($c.DeviceId)"
+    }
+  }
+  if ($deviceArgs.Count) {
+    $unifiedExe = Join-Path $Target 'nekodrop-engine.exe'
+    $cliExe = Join-Path $Target 'nekodrop-cli.exe'
+    $fwArgs = @('fetch-firmware', '--dest', $fwDest) + $deviceArgs
+    if (Test-Path -LiteralPath $fwCache -PathType Container) {
+      $fwArgs += @('--cache', $fwCache)
+    }
+    if (Test-Path -LiteralPath $unifiedExe -PathType Leaf) {
+      & $unifiedExe cli @fwArgs | Out-Host
+    } elseif (Test-Path -LiteralPath $cliExe -PathType Leaf) {
+      & $cliExe @fwArgs | Out-Host
+    } else {
+      throw 'firmware fetcher executable missing from target directory'
+    }
+    if ($LASTEXITCODE -ne 0) {
+      throw "failed to download Wi-Fi firmware for this PC (exit $LASTEXITCODE). Check your internet connection or use an installer built with -BundleFirmware."
     }
   }
 }
@@ -1142,7 +1193,7 @@ Step 'firewall: AirDrop (link-local), OPPO Share, LocalSend, Quick Share, Huawei
   # Three separated ranges so a 100-port Hyper-V/WinNAT excluded block (#30) cannot cover all of them.
   New-NetFirewallRule @common -DisplayName 'nekodrop AirDrop receiver' -Protocol TCP -LocalPort '8771-8779', '18771-18779', '28771-28779' | Out-Null
   New-NetFirewallRule @common -DisplayName 'nekodrop AirDrop discovery' -Protocol UDP -LocalPort 5353 | Out-Null
-  foreach ($engineExe in (Join-Path $Target 'nekodrop-airdrop.exe')) {
+  foreach ($engineExe in (Join-Path $Target 'nekodrop-engine.exe'), (Join-Path $Target 'nekodrop-airdrop.exe')) {
     if (Test-Path -LiteralPath $engineExe) {
       New-NetFirewallRule -Group $FirewallGroup -DisplayName 'nekodrop AirDrop engine' -Direction Inbound -Action Allow -Profile Any -Program $engineExe -RemoteAddress 'fe80::/64', 'LocalSubnet' | Out-Null
     }
@@ -1162,18 +1213,29 @@ Step 'firewall: AirDrop (link-local), OPPO Share, LocalSend, Quick Share, Huawei
   # Xiaomi Share / ShareMe (experimental, opt-in): QR-paired TCP control and file host.
   New-NetFirewallRule @lan -DisplayName 'nekodrop Xiaomi Share' -Protocol TCP -LocalPort '38181-38200' | Out-Null
   # HyperOS phones connect back to a UDP and a TCP port that the worker picks for each transfer (#487).
-  $xiaomiExe = Join-Path $Target 'nekodrop-xiaomi.exe'
-  if (Test-Path -LiteralPath $xiaomiExe) {
-    New-NetFirewallRule @lan -DisplayName 'nekodrop Xiaomi HyperOS receiver' -Program $xiaomiExe | Out-Null
+  foreach ($xiaomiExe in (Join-Path $Target 'nekodrop-engine.exe'), (Join-Path $Target 'nekodrop-xiaomi.exe')) {
+    if (Test-Path -LiteralPath $xiaomiExe) {
+      New-NetFirewallRule @lan -DisplayName 'nekodrop Xiaomi HyperOS receiver' -Program $xiaomiExe | Out-Null
+    }
   }
 }
 
 'Service'
 Step 'install NekoDropService (LocalSystem) and start it if enabled' {
-  $exe = Join-Path $Target 'nekodrop-service-rs.exe'
-  if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Rust service missing: $exe" }
+  $unified = Join-Path $Target 'nekodrop-engine.exe'
+  $legacySvc = Join-Path $Target 'nekodrop-service-rs.exe'
+  if (Test-Path -LiteralPath $unified -PathType Leaf) {
+    $exe = $unified
+    $svcArgs = ' service'
+  } elseif (Test-Path -LiteralPath $legacySvc -PathType Leaf) {
+    $exe = $legacySvc
+    $svcArgs = ''
+  } else {
+    throw "Rust service missing: $unified"
+  }
+  $binPathValue = "`"$exe`"$svcArgs"
   if (-not (Get-Service $Service -ErrorAction SilentlyContinue)) {
-    New-Service -Name $Service -BinaryPathName "`"$exe`"" -DisplayName 'nekodrop AirDrop' `
+    New-Service -Name $Service -BinaryPathName $binPathValue -DisplayName 'nekodrop AirDrop' `
       -Description 'AirDrop on the built-in Wi-Fi card: owns the card while AirDrop is on.' -StartupType Automatic | Out-Null
     sc.exe failure $Service reset= 86400 actions= restart/5000/restart/30000/""/0 | Out-Null
   } else {
@@ -1181,7 +1243,7 @@ Step 'install NekoDropService (LocalSystem) and start it if enabled' {
     # reinstalling into another folder would keep starting the old copy.
     # Pass one Windows command line so PowerShell 5.1 preserves the literal
     # quotes that SCM needs around an executable path containing spaces.
-    $arguments = 'config {0} binPath= "\"{1}\""' -f $Service, $exe
+    $arguments = 'config {0} binPath= "\"{1}\"{2}"' -f $Service, $exe, $svcArgs
     $config = Start-Process -FilePath "$env:SystemRoot\System32\sc.exe" -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
     if ($config.ExitCode -ne 0) { throw "sc.exe config $Service binPath exited $($config.ExitCode)" }
   }

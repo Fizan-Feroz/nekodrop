@@ -14,7 +14,8 @@ public sealed partial class App
         if (!File.Exists(Path.Combine(root, "fixture.rs")) ||
             !Path.TrimEndingDirectorySeparator(root).Equals(Environment.GetEnvironmentVariable("LOCALAPPDATA"), StringComparison.OrdinalIgnoreCase))
             return 2;
-        var cli = Path.Combine(root, "nekodrop-cli.exe");
+        var engine = Path.Combine(root, "nekodrop-engine.exe");
+        var cli = File.Exists(engine) ? engine : Path.Combine(root, "nekodrop-cli.exe");
         using var desktop = File.Exists(cli) ? RustDesktop.Open(Console.Error.WriteLine, cli) : null;
         if (mode != "missing-cli" && desktop is null) return 3;
         if (mode == "missing-cli" && desktop is not null) return 3;

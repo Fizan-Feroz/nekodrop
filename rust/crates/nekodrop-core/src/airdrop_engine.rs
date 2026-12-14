@@ -117,15 +117,28 @@ pub fn has_apple_identity(identity_dir: &Path) -> bool {
         && identity_dir.join("validation_record.cms").is_file()
 }
 
+/// Returns `true` when `binary` is the unified multi-call `nekodrop-engine` executable.
+pub fn is_multi_call_engine(binary: &Path) -> bool {
+    binary
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s.eq_ignore_ascii_case("nekodrop-engine"))
+}
+
 /// Checks the installed binary, then release and debug builds relative to
 /// the repository root or the five-level client output directory in Engine.cs.
 pub fn find_engine_binary(app_root: &Path) -> Option<PathBuf> {
     let checkout = app_root.join("../../../../../rust/target");
     [
+        app_root.join("nekodrop-engine.exe"),
         app_root.join("nekodrop-airdrop.exe"),
+        app_root.join("rust/target/release/nekodrop-engine.exe"),
         app_root.join("rust/target/release/nekodrop-airdrop.exe"),
+        app_root.join("rust/target/debug/nekodrop-engine.exe"),
         app_root.join("rust/target/debug/nekodrop-airdrop.exe"),
+        checkout.join("release/nekodrop-engine.exe"),
         checkout.join("release/nekodrop-airdrop.exe"),
+        checkout.join("debug/nekodrop-engine.exe"),
         checkout.join("debug/nekodrop-airdrop.exe"),
     ]
     .into_iter()
@@ -134,12 +147,16 @@ pub fn find_engine_binary(app_root: &Path) -> Option<PathBuf> {
 
 /// Constructs CLI arguments and environment variables matching Engine.Launch.
 pub fn build_launch_spec(binary: PathBuf, options: &AirdropOptions) -> AirdropLaunchSpec {
-    let mut args = vec![
+    let mut args = Vec::new();
+    if is_multi_call_engine(&binary) {
+        args.push("airdrop".to_string());
+    }
+    args.extend([
         "--name".to_string(),
         options.device_name.clone(),
         "--outdir".to_string(),
         options.save_folder.to_string_lossy().into_owned(),
-    ];
+    ]);
     if !options.ask {
         args.push("--take-all".to_string());
     }
