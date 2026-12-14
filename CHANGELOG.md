@@ -8,6 +8,14 @@
 
 ## Unreleased
 
+## v3.2.1-alpha (Alpha / 测试版)
+
+> 仅供测试。日常使用建议保留稳定版 v3.2.0。 / For testing only. We recommend v3.2.0 for daily use.
+
+- 将剩余的 Python 补丁工具和测试迁移到 Rust（#500）。 / Port the remaining Python patchers, tests and tools to Rust.
+- 多个引擎合并为 nekodrop-engine，Wi-Fi 固件按需下载（#501）。首次下载固件时请保持联网。 / Combine engines into nekodrop-engine and download Wi-Fi firmware on demand. Stay online for the first firmware download.
+- 将插件宿主的 AppContainer 沙箱和 Slint 主题、多语言核心迁移到 Rust（#502）。 / Move the PluginHost AppContainer sandbox and Slint theme and localization core to Rust.
+
 - **安装程序认得老款 Intel 网卡了**（[#495](https://github.com/zheznanohana/nekodrop/issues/495)，感谢 @dcc2026）：7260 / 3160 / 7265 / 3165 / 3168 / 8260 / 8265 / 9260 和 8–9 代平台的 9560，以前只显示一串编号，还说「有固件就能加上」。现在会写出型号，并说明这几代需要另写驱动，目前没有适配计划。 / **Setup now recognizes older Intel cards** (#495, thanks @dcc2026). The 7260, 3160, 7265, 3165, 3168, 8260, 8265, 9260 and the 9560 in 8th/9th gen PCs were shown only as a device number, with a note that they could be added if firmware exists. Setup now names the card and says that these generations need a separate driver, which is not planned.
 
 ## v3.2.0 (Stable / 稳定版)
