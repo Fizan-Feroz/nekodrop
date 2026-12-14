@@ -5,7 +5,7 @@ NekoDrop exposes two stable out-of-process plugin protocols so third-party devel
 ## 1. User-Mode Plugins (`NPP-User v3`)
 
 - **Manifest schema**: [`protocol/npp-user-v3.schema.json`](protocol/npp-user-v3.schema.json)
-- **Python SDK (zero dependencies)**: [`plugin-python/nekodrop_sdk.py`](plugin-python/nekodrop_sdk.py)
+- **Rust SDK (native `exe` plugins)**: [`../rust/crates/nekodrop-plugin-sdk/`](../rust/crates/nekodrop-plugin-sdk/)
 - **.NET 8 SDK (zero WPF dependencies)**: [`plugin-dotnet/NekoDrop.PluginSdk/`](plugin-dotnet/NekoDrop.PluginSdk/)
 - **Packaging tool**: `scripts/pack-plugin.ps1 <plugin-dir> -Out build/plugins`
 
@@ -19,21 +19,9 @@ NekoDrop exposes two stable out-of-process plugin protocols so third-party devel
   - `qr-pairing`, `relay-eligible`: declarative metadata for UI and routing extensions.
 - **Permission `service-state`**: receives sanitized `{"do":"service_state","radio":...,"mode":...,"effectiveMode":...,"channel":...,"wifi":...,"stationTapId":...}` updates. Wi-Fi passwords, SSIDs, and scan lists are stripped by the host.
 
-### Quick Start (Python)
+### Quick Start (Rust)
 
-```python
-from nekodrop_sdk import NekoDropPlugin, ServiceState
-
-class MyPlugin(NekoDropPlugin):
-    def on_service_state(self, state: ServiceState) -> None:
-        self.log(f"radio={state.radio} mode={state.effective_mode} tap={state.station_tap_id}")
-
-    def on_send_urls(self, send_id: str, peer: str, urls: list[str]) -> None:
-        self.emit_send(send_id, "sent")
-
-if __name__ == "__main__":
-    MyPlugin().run()
-```
+Depend on `nekodrop-plugin-sdk`, implement `NekoDropPlugin`, and call `nekodrop_plugin_sdk::run_stdio(&mut MyPlugin::default())`. See [`../rust/crates/nekodrop-transfer/examples/folder-drop.rs`](../rust/crates/nekodrop-transfer/examples/folder-drop.rs) for a complete native `exe` plugin example.
 
 ### Quick Start (.NET 8)
 

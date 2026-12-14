@@ -62,38 +62,67 @@ fn v2_accept_and_decline() {
     run().unwrap()
 }
 
-// A separate debug-only loopback peer for scripts/test-mta-interop.py.
+// A separate debug-only loopback peer for MTA v2 interop tests.
 // The production worker never accepts LAN routes or consent from test flags.
 #[cfg(debug_assertions)]
-pub fn interop()->Result<()>{
- let mut args=std::env::args().skip(1);
- let send=args.next().ok_or("missing role")?=="send";
- let accept=args.next().ok_or("missing policy")?=="accept";
- let folder=PathBuf::from(args.next().ok_or("missing folder")?);
- let key=LinkKey::generate();
- let line=||->Result<serde_json::Value>{
- let mut s=String::new();io::stdin().read_line(&mut s)?;
- Ok(serde_json::from_str(&s)?)
- };
- let job=Job{quiet:true,answer:Mutex::new(Some(accept)),..Default::default()};
- if send{
- let session=key.agree(&line()?)?;
- let paths:Vec<PathBuf>=args.map(PathBuf::from).collect();
- let listener=TcpListener::bind(("127.0.0.1",0))?;
- let std::net::SocketAddr::V4(addr)=listener.local_addr()? else {unreachable!()};
- println!("{}",key.init(&session,"电脑",paths.len(),lan::mime(&paths))?);
- println!("{}",session.offer(addr));
- let result=lan::serve(listener,&job,"电脑",&paths,&AtomicBool::new(false))?;
- assert_eq!(result,if accept{"sent"}else{"declined"});
- }else{
- println!("{}",key.state(false)?);
- let init=line()?;let session=key.agree(&init)?;
- let name=session.decrypt(&init["device_name"])?;
- assert_eq!(name,"手机");
- let offer=line()?;
- assert_eq!(session.decrypt(&offer["ip"])?,"127.0.0.1");
- let addr=SocketAddrV4::new(Ipv4Addr::LOCALHOST,session.decrypt(&offer["port"])?.parse()?);
- assert_eq!(lan::receive(addr,&job,&name,&folder)?,accept);
- }
- Ok(())
+pub fn interop_with_io(
+    send: bool,
+    accept: bool,
+    folder: PathBuf,
+    paths: Vec<PathBuf>,
+    mut read_line: impl FnMut() -> Result<serde_json::Value>,
+    mut write_line: impl FnMut(String) -> Result<()>,
+) -> Result<()> {
+    let key = LinkKey::generate();
+    let job = Job {
+        quiet: true,
+        answer: Mutex::new(Some(accept)),
+        ..Default::default()
+    };
+    if send {
+        let session = key.agree(&read_line()?)?;
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        let std::net::SocketAddr::V4(addr) = listener.local_addr()? else {
+            unreachable!()
+        };
+        write_line(key.init(&session, "电脑", paths.len(), lan::mime(&paths))?.to_string())?;
+        write_line(session.offer(addr).to_string())?;
+        let result = lan::serve(listener, &job, "电脑", &paths, &AtomicBool::new(false))?;
+        assert_eq!(result, if accept { "sent" } else { "declined" });
+    } else {
+        write_line(key.state(false)?.to_string())?;
+        let init = read_line()?;
+        let session = key.agree(&init)?;
+        let name = session.decrypt(&init["device_name"])?;
+        assert_eq!(name, "手机");
+        let offer = read_line()?;
+        assert_eq!(session.decrypt(&offer["ip"])?, "127.0.0.1");
+        let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, session.decrypt(&offer["port"])?.parse()?);
+        assert_eq!(lan::receive(addr, &job, &name, &folder)?, accept);
+    }
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+pub fn interop() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    let send = args.next().ok_or("missing role")? == "send";
+    let accept = args.next().ok_or("missing policy")? == "accept";
+    let folder = PathBuf::from(args.next().ok_or("missing folder")?);
+    let paths: Vec<PathBuf> = args.map(PathBuf::from).collect();
+    interop_with_io(
+        send,
+        accept,
+        folder,
+        paths,
+        || {
+            let mut s = String::new();
+            io::stdin().read_line(&mut s)?;
+            Ok(serde_json::from_str(&s)?)
+        },
+        |line| {
+            println!("{line}");
+            Ok(())
+        },
+    )
 }

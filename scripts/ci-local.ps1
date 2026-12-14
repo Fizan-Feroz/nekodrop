@@ -8,7 +8,7 @@
 #   pwsh scripts\ci-local.ps1 -Radios       also the pull-request jobs (RTL8922AE, RTL8832CU radios)
 #
 # Needs what CI installs: .NET 8 SDK, Rust stable (x86_64 and i686 msvc targets),
-# Inno Setup 6 (or the installer comes out as a zip), Python 3, Visual Studio
+# Inno Setup 6 (or the installer comes out as a zip), Visual Studio
 # Build Tools with the WDK. The plugin firewall test needs an elevated prompt;
 # without one it is skipped and says so.
 param([switch]$SkipFetch, [switch]$Quick, [switch]$Radios)
@@ -36,7 +36,6 @@ Step 'toolchain' {
   cargo --version
   rustup target add x86_64-pc-windows-msvc i686-pc-windows-msvc | Out-Null
   dotnet --version
-  python --version
 }
 
 Step 'Rust workspace tests (cargo test --locked --workspace)' {
@@ -48,7 +47,7 @@ Step 'AirDrop engine self-test and loopback transfer' {
   if ($LASTEXITCODE) { throw 'build failed' }
   & rust\target\release\nekodrop-airdrop.exe --selftest
   if ($LASTEXITCODE) { throw 'self-test failed' }
-  python -I scripts\test-airdrop-loopback.py rust\target\release\nekodrop-airdrop.exe
+  cargo run --manifest-path rust\Cargo.toml --locked --quiet -p nekodrop-xtask -- test-airdrop-loopback rust\target\release\nekodrop-airdrop.exe
 }
 
 if (-not $Quick) {
@@ -61,7 +60,7 @@ if (-not $Quick) {
     if (Test-Path build\stage\airdrop) { throw 'the Python AirDrop engine is still staged' }
     & build\stage\nekodrop-airdrop.exe --selftest
     if ($LASTEXITCODE) { throw 'staged self-test failed' }
-    python -I scripts\test-airdrop-loopback.py build\stage\nekodrop-airdrop.exe
+    cargo run --manifest-path rust\Cargo.toml --locked --quiet -p nekodrop-xtask -- test-airdrop-loopback build\stage\nekodrop-airdrop.exe
   }
 
   Step 'native sample module' {

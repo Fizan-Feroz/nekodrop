@@ -1,0 +1,16 @@
+[package]
+name = "nekodrop-xtask"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Build-time source patchers, release helpers, and integration test runners for NekoDrop."
+
+[dependencies]
+base64.workspace = true
+hex.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+uuid.workspace = true

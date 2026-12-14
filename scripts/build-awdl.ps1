@@ -17,7 +17,10 @@ if (-not (Test-Path "$winawdl\upstream\owl\radiotap\radiotap.c")) {
   git -C "$winawdl" submodule update --init upstream/owl
   git -C "$winawdl\upstream\owl" submodule update --init radiotap
 }
-& python -I "$PSScriptRoot\patch-awdl.py" $winawdl
+$cargo = (Get-Command cargo -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+if (-not $cargo -and (Test-Path "$env:USERPROFILE\.cargo\bin\cargo.exe")) { $cargo = "$env:USERPROFILE\.cargo\bin\cargo.exe" }
+if (-not $cargo) { throw 'cargo not found: Rust toolchain is required to run nekodrop-xtask patch-awdl' }
+& $cargo run --manifest-path "$repo\rust\Cargo.toml" --locked --quiet -p nekodrop-xtask -- patch-awdl $winawdl --repo-root $repo
 if ($LASTEXITCODE -ne 0) { throw 'awdld patch failed' }
 $env:PATH = "$MinGW;$env:PATH"
 $build = "$winawdl\build\awdl"

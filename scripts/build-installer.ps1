@@ -65,7 +65,7 @@ Copy-Item "$repo\third_party\winawdl\build\awdl\awdld.exe", "$repo\third_party\w
 # certificate fresh. Needs Rust; without it the setting stays off (Everyone only).
 $wd = "$repo\third_party\WirDrop"
 if ((Get-Command cargo -ErrorAction SilentlyContinue) -and (Test-Path "$wd\Cargo.toml")) {
-  & python -I "$PSScriptRoot\patch-appleid.py" $wd
+  cargo run --manifest-path "$repo\rust\Cargo.toml" --locked --quiet -p nekodrop-xtask -- patch-appleid $wd
   if ($LASTEXITCODE -ne 0) { throw 'appleid patch failed' }
   Push-Location $wd
   try {

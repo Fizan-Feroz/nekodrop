@@ -57,7 +57,6 @@ Get-Repo winawdl https://github.com/raph559/winawdl.git 0db7031589dc2bca03c0893d
 Get-Repo 'winawdl\upstream\devourer' https://github.com/xiaoyueRX/devourer.git 5392cec53545c352c12bdf42880c4941c844d592
 Get-Repo ForbiddenItlwm https://github.com/retropineaple/ForbiddenItlwm.git 96ff71e0211789239f6fbf6b64ac8e7fd22b41aa
 Get-Repo WirDrop https://github.com/JungyoKim/WirDrop.git 7c5308ca7fb9ee3d375e4c4ca93f7f9d6a7542a6
-Get-Repo quickshare-cli https://github.com/adityatelange/quickshare-cli-py.git 891c73b88720587470cec602bfe5a9cc321ef25a
 Get-Repo androp https://github.com/TakeruF/androp.git e16323d9adfc14af0683b5e8f602a14760516e45
 
 # Bz-hr firmware for the AX203 on Arrow Lake (8086:7740), which ForbiddenItlwm

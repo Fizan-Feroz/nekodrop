@@ -77,24 +77,52 @@ jobs:
         env:
           TAG: ${{ needs.decide.outputs.tag }}
         run: |
-          python3 - <<'PY'
-          import os, pathlib, re, sys
-          tag = os.environ['TAG']
-          text = pathlib.Path('CHANGELOG.md').read_text(encoding='utf-8').replace('\r\n', '\n')
-          m = re.search(r'^## ' + re.escape(tag) + r' \(([^)]*)\)\n(.*?)(?=^---$|^## v|\Z)', text, re.S | re.M)
-          if not m:
-              sys.exit(f'CHANGELOG.md has no "## {tag} (...)" section')
-          kind, body = m.group(1), m.group(2).strip() + '\n'
+          set -euo pipefail
+          kind=$(awk -v tag="$TAG" '
+            { sub(/\r$/, "") }
+            !found && index($0, "## " tag " (") == 1 {
+              line = substr($0, length("## " tag " (") + 1)
+              if (substr(line, length(line)) == ")") {
+                print substr(line, 1, length(line) - 1)
+                found = 1
+                exit 0
+              }
+            }
+            END { if (!found) exit 1 }
+          ' CHANGELOG.md) || { echo "CHANGELOG.md has no \"## $TAG (...)\" section" >&2; exit 1; }
+
+          awk -v tag="$TAG" '
+            { sub(/\r$/, "") }
+            !in_sec && index($0, "## " tag " (") == 1 { in_sec = 1; next }
+            in_sec && ($0 == "---" || $0 ~ /^## v/) { exit 0 }
+            in_sec { lines[++n] = $0 }
+            END {
+              s = 1; while (s <= n && lines[s] ~ /^[[:space:]]*$/) s++
+              e = n; while (e >= s && lines[e] ~ /^[[:space:]]*$/) e--
+              for (i = s; i <= e; i++) print lines[i]
+            }
+          ' CHANGELOG.md > notes.md
           # SignPath Foundation wants its code signing policy linked from the download page.
-          body += (f'\n[代码签名政策 / Code signing policy](https://github.com/{os.environ["GITHUB_REPOSITORY"]}'
-                   '/blob/main/docs/CODE-SIGNING.md)\n')
-          stable = kind.lower().startswith('stable')
-          test = next((k for k in ('alpha', 'beta') if kind.lower().startswith(k)), None)
-          pathlib.Path('notes.md').write_text(body, encoding='utf-8')
-          name = f'nekodrop {tag[1:]} (Stable)' if stable else f'{tag} ({test.title()}, testing only)' if test else f'{tag} (Preview)'
-          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
-              out.write(f'name={name}\nprerelease={"false" if stable else "true"}\n')
-          PY
+          printf '\n[代码签名政策 / Code signing policy](https://github.com/%s/blob/main/docs/CODE-SIGNING.md)\n' "$GITHUB_REPOSITORY" >> notes.md
+
+          kind_lc=$(printf '%s' "$kind" | tr '[:upper:]' '[:lower:]')
+          if [[ "$kind_lc" == stable* ]]; then
+            name="nekodrop ${TAG#v} (Stable)"
+            prerelease=false
+          elif [[ "$kind_lc" == alpha* ]]; then
+            name="${TAG} (Alpha, testing only)"
+            prerelease=true
+          elif [[ "$kind_lc" == beta* ]]; then
+            name="${TAG} (Beta, testing only)"
+            prerelease=true
+          else
+            name="${TAG} (Preview)"
+            prerelease=true
+          fi
+          {
+            echo "name=$name"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
       - name: Check the installer matches the tag
         shell: bash
         env:

@@ -42,9 +42,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - name: Install Rust stable
         shell: pwsh
         run: |
@@ -101,9 +98,8 @@ jobs:
           }
           Write-Output "PASS: --dump-radio-launches parity ($($rsOut.Count) lines identical)"
       - name: Test AirDrop loopback
-        env:
-          PYTHONUTF8: '1'
-        run: python scripts/test-airdrop-loopback.py
+        shell: pwsh
+        run: .\rust\target\release\nekodrop-xtask.exe test-airdrop-loopback
   rtw89:
     if: github.event_name == 'pull_request'
     runs-on: windows-2025

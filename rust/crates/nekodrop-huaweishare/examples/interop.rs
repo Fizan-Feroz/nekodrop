@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Test-only loopback peer for scripts/test-huawei-interop.py. No LAN discovery.
+//! Test-only loopback peer for Huawei Share interop checks. No LAN discovery.
 use nekodrop_huaweishare::{files, identity::Identity, receive, send};
 use std::{
     env,

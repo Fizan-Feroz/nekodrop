@@ -7,7 +7,7 @@ namespace NekoDrop;
 
 public sealed partial class App
 {
-    // Invoked only from the isolated directory assembled by test-rust-transports.py.
+    // Invoked only from the isolated directory assembled by `nekodrop-xtask test-rust-transports`.
     static int RunDesktopSmoke(string mode)
     {
         var root = AppContext.BaseDirectory;

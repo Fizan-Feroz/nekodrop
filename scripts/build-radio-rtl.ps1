@@ -18,17 +18,21 @@ if (-not (Test-Path (Join-Path $devourerSrc 'CMakeLists.txt'))) {
   throw "devourer sources missing at $devourerSrc`: run scripts\fetch-deps.ps1 first."
 }
 
+$cargo = (Get-Command cargo -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+if (-not $cargo -and (Test-Path "$env:USERPROFILE\.cargo\bin\cargo.exe")) { $cargo = "$env:USERPROFILE\.cargo\bin\cargo.exe" }
+if (-not $cargo) { throw 'cargo not found: Rust toolchain is required to run nekodrop-xtask radio patchers' }
+
 # nekodrop's change to the radio: it reports the phone's 5 GHz AWDL channel (#32).
-& python -I "$PSScriptRoot\patch-radio-rtl.py" $winawdl
+& $cargo run --manifest-path "$repo\rust\Cargo.toml" --locked --quiet -p nekodrop-xtask -- patch-radio-rtl $winawdl
 if ($LASTEXITCODE -ne 0) { throw 'RTL radio patch failed' }
 
 # Kestrel USB transport (--usb vid:pid) and the TP-Link RTL8832CU id.
-& python -I "$PSScriptRoot\patch-radio-usb.py" $winawdl
+& $cargo run --manifest-path "$repo\rust\Cargo.toml" --locked --quiet -p nekodrop-xtask -- patch-radio-usb $winawdl
 if ($LASTEXITCODE -ne 0) { throw 'RTL USB radio patch failed' }
 
 # RTL8822CE (10EC:C822): the die's own bring-up on the same 88xx ring plane (#437).
 # Runs last: it edits files the two patches above also touch.
-& python -I "$PSScriptRoot\patch-radio-c822.py" $winawdl
+& $cargo run --manifest-path "$repo\rust\Cargo.toml" --locked --quiet -p nekodrop-xtask -- patch-radio-c822 $winawdl
 if ($LASTEXITCODE -ne 0) { throw 'RTL8822CE patch failed' }
 
 $vcpkgCandidates = New-Object System.Collections.Generic.List[string]
