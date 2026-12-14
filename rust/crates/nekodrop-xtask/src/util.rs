@@ -123,9 +123,12 @@ fn parse_hunk_header(line: &str) -> Option<(usize, usize, usize)> {
     Some((first_old, old_count, new_count))
 }
 
-/// Parses a unified diff into per-file hunk lists.
+/// Parses a unified diff into per-file hunk lists (tolerant of CRLF checkouts).
 pub fn parse_unified_diff(diff: &str, hint: &str) -> Result<Vec<FileDiff>> {
-    let lines: Vec<&str> = diff.split('\n').collect();
+    let lines: Vec<&str> = diff
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .collect();
     let mut out: Vec<FileDiff> = Vec::new();
     let mut i = 0;
     while i < lines.len() {
@@ -277,7 +280,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("demo.txt");
         fs::write(&file, "line1\r\nline2\r\nline3\r\n").unwrap();
-        let diff = "--- a/demo.txt\n+++ b/demo.txt\n@@ -1,3 +1,4 @@\n line1\n-line2\n+line2a\n+line2b\n line3";
+        let diff = "--- a/demo.txt\r\n+++ b/demo.txt\r\n@@ -1,3 +1,4 @@\r\n line1\r\n-line2\r\n+line2a\r\n+line2b\r\n line3";
         apply_unified_diff(dir.path(), diff, "test").unwrap();
         assert_eq!(
             fs::read_to_string(&file).unwrap(),
