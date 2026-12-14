@@ -3,6 +3,7 @@
 //! or over Bluetooth, interoperable with Android and Google's Windows app.
 
 pub mod bt_proxy;
+pub mod cli;
 pub mod engine;
 pub mod lan;
 pub mod mdns;

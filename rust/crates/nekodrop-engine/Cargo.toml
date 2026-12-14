@@ -1,0 +1,18 @@
+[package]
+name = "nekodrop-engine"
+description = "Unified GPL-2.0-only multi-call binary combining nekodrop's Rust protocol workers, service, CLI, and Clash watcher."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+nekodrop-airdrop = { path = "../nekodrop-airdrop" }
+nekodrop-cli = { path = "../nekodrop-cli" }
+nekodrop-core.workspace = true
+nekodrop-flclash-link = { path = "../nekodrop-flclash-link" }
+nekodrop-localsend = { path = "../nekodrop-localsend" }
+nekodrop-mta = { path = "../nekodrop-mta" }
+nekodrop-quickshare = { path = "../nekodrop-quickshare" }
+nekodrop-service = { path = "../nekodrop-service" }
+nekodrop-xiaomi = { path = "../nekodrop-xiaomi" }

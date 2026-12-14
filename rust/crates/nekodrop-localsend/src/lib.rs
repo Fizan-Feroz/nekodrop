@@ -22,6 +22,7 @@ pub enum Error {
 }
 pub type Result<T> = std::result::Result<T, Error>;
 
+pub mod cli;
 pub mod discovery;
 mod engine;
 mod send;

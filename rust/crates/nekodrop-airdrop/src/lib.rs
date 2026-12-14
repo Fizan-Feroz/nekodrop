@@ -2,6 +2,7 @@
 //! Native AirDrop engine for NekoDrop: a drop-in for airdrop/engine.py.
 
 pub mod beacon;
+pub mod cli;
 pub mod common;
 pub mod cpio;
 pub mod dvzip;

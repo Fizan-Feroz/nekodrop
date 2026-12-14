@@ -57,25 +57,13 @@ jobs:
       - name: Run release self-tests and verify manifests
         shell: pwsh
         run: |
-          .\rust\target\release\nekodrop-airdrop.exe --selftest
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\rust\target\release\nekodrop-flclash-link.exe --selftest
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\rust\target\release\nekodrop-service.exe --selftest
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\rust\target\release\nekodrop-localsend.exe --selftest
+          .\rust\target\release\nekodrop-engine.exe --selftest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\rust\target\release\nekodrop-huaweishare.exe --selftest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\rust\target\release\nekodrop-quickshare.exe --selftest
+          .\rust\target\release\nekodrop-engine.exe cli verify-manifests .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\rust\target\release\nekodrop-mta.exe --selftest
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\rust\target\release\nekodrop-xiaomi.exe --selftest
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\rust\target\release\nekodrop-cli.exe selftest
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\rust\target\release\nekodrop-cli.exe verify-manifests .
+          .\rust\target\release\nekodrop-engine.exe cli firmware-plan --device 8086:2725 --device 10EC:8922 --device 14C3:7925 --json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build .NET solution
         run: dotnet build NekoDrop.sln -c Release
@@ -86,7 +74,7 @@ jobs:
           if (-not (Test-Path $csExe)) { $csExe = (Get-ChildItem app\service\bin\Release -Recurse -Filter NekoDropService.exe | Select-Object -First 1 -ExpandProperty FullName) }
           $csOut = & $csExe --dump-radio-launches
           if ($LASTEXITCODE -ne 0) { throw "C# --dump-radio-launches failed" }
-          $rsOut = & .\rust\target\release\nekodrop-service.exe --dump-radio-launches
+          $rsOut = & .\rust\target\release\nekodrop-engine.exe service --dump-radio-launches
           if ($LASTEXITCODE -ne 0) { throw "Rust --dump-radio-launches failed" }
           if ($csOut.Count -ne $rsOut.Count) {
             throw "dump-radio-launches line count mismatch: C#=$($csOut.Count) Rust=$($rsOut.Count)"
@@ -99,7 +87,7 @@ jobs:
           Write-Output "PASS: --dump-radio-launches parity ($($rsOut.Count) lines identical)"
       - name: Test AirDrop loopback
         shell: pwsh
-        run: .\rust\target\release\nekodrop-xtask.exe test-airdrop-loopback
+        run: .\rust\target\release\nekodrop-xtask.exe test-airdrop-loopback .\rust\target\release\nekodrop-engine.exe
   rtw89:
     if: github.event_name == 'pull_request'
     runs-on: windows-2025

@@ -42,12 +42,14 @@ Step 'Rust workspace tests (cargo test --locked --workspace)' {
   cargo test --manifest-path rust\Cargo.toml --locked --workspace
 }
 
-Step 'AirDrop engine self-test and loopback transfer' {
-  cargo build --manifest-path rust\Cargo.toml --release --locked -p nekodrop-airdrop
+Step 'Unified Rust engine self-test and AirDrop loopback transfer' {
+  cargo build --manifest-path rust\Cargo.toml --release --locked -p nekodrop-engine -p nekodrop-huaweishare -p nekodrop-flclash-shim
   if ($LASTEXITCODE) { throw 'build failed' }
-  & rust\target\release\nekodrop-airdrop.exe --selftest
+  & rust\target\release\nekodrop-engine.exe --selftest
   if ($LASTEXITCODE) { throw 'self-test failed' }
-  cargo run --manifest-path rust\Cargo.toml --locked --quiet -p nekodrop-xtask -- test-airdrop-loopback rust\target\release\nekodrop-airdrop.exe
+  & rust\target\release\nekodrop-huaweishare.exe --selftest
+  if ($LASTEXITCODE) { throw 'huaweishare self-test failed' }
+  cargo run --manifest-path rust\Cargo.toml --locked --quiet -p nekodrop-xtask -- test-airdrop-loopback rust\target\release\nekodrop-engine.exe
 }
 
 if (-not $Quick) {
@@ -55,12 +57,12 @@ if (-not $Quick) {
   Step 'build the installer (scripts\build-installer.ps1)' { .\scripts\build-installer.ps1 -Offline:$SkipFetch }
   Step 'WinUSB driver package' { .\scripts\package-driver.ps1 }
 
-  Step 'staged AirDrop engine' {
-    if (-not (Test-Path build\stage\nekodrop-airdrop.exe)) { throw 'nekodrop-airdrop.exe is not staged' }
+  Step 'staged unified engine' {
+    if (-not (Test-Path build\stage\nekodrop-engine.exe)) { throw 'nekodrop-engine.exe is not staged' }
     if (Test-Path build\stage\airdrop) { throw 'the Python AirDrop engine is still staged' }
-    & build\stage\nekodrop-airdrop.exe --selftest
+    & build\stage\nekodrop-engine.exe --selftest
     if ($LASTEXITCODE) { throw 'staged self-test failed' }
-    cargo run --manifest-path rust\Cargo.toml --locked --quiet -p nekodrop-xtask -- test-airdrop-loopback build\stage\nekodrop-airdrop.exe
+    cargo run --manifest-path rust\Cargo.toml --locked --quiet -p nekodrop-xtask -- test-airdrop-loopback build\stage\nekodrop-engine.exe
   }
 
   Step 'native sample module' {

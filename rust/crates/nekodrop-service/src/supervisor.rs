@@ -97,6 +97,10 @@ pub trait HardwareBackend: Send + Sync {
     fn native(&self, c: &CardInfo) -> Native;
     fn wired(&self) -> bool;
     fn backup(&self, c: &CardInfo) -> Result<()>;
+    /// Ensures required firmware blobs for `c` exist on disk before taking the card.
+    fn ensure_firmware(&self, _c: &CardInfo) -> Result<()> {
+        Ok(())
+    }
     fn bind_proxy(&self, c: &CardInfo) -> Result<()>;
     fn bind_vendor(&self, c: &CardInfo, inf: &str) -> Result<()>;
     /// True once the Windows driver runs on the card, waiting a few seconds for it.

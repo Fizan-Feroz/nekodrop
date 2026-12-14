@@ -17,13 +17,27 @@ public static class RustCoreBridge
 {
     public sealed record SandboxInfo(string ModuleId, string ContainerName, string? ContainerSid);
 
+    public static bool IsUnifiedEngine(string path) =>
+        Path.GetFileNameWithoutExtension(path).Equals("nekodrop-engine", StringComparison.OrdinalIgnoreCase);
+
+    public static bool HasApplet(string root, string applet)
+    {
+        if (applet is "airdrop" or "localsend" or "mta" or "quickshare" or "xiaomi" or "cli" or "service" or "flclash-link" or "plugin-host"
+            && File.Exists(Path.Combine(root, "nekodrop-engine.exe")))
+            return true;
+        return File.Exists(Path.Combine(root, $"nekodrop-{applet}.exe"));
+    }
+
     public static string? Binary()
     {
         var root = AppContext.BaseDirectory;
         string[] candidates =
         [
+            Path.Combine(root, "nekodrop-engine.exe"),
             Path.Combine(root, "nekodrop-cli.exe"),
+            Path.GetFullPath(Path.Combine(root, @"..\..\..\..\..\rust\target\release\nekodrop-engine.exe")),
             Path.GetFullPath(Path.Combine(root, @"..\..\..\..\..\rust\target\release\nekodrop-cli.exe")),
+            Path.GetFullPath(Path.Combine(root, @"..\..\..\..\..\rust\target\debug\nekodrop-engine.exe")),
             Path.GetFullPath(Path.Combine(root, @"..\..\..\..\..\rust\target\debug\nekodrop-cli.exe")),
         ];
         foreach (var path in candidates)
@@ -47,6 +61,7 @@ public static class RustCoreBridge
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+        if (IsUnifiedEngine(exe)) start.ArgumentList.Add("cli");
         foreach (var a in args) start.ArgumentList.Add(a);
 
         using var proc = Process.Start(start);
@@ -128,6 +143,7 @@ public static class RustCoreBridge
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
+            if (IsUnifiedEngine(exe)) start.ArgumentList.Add("cli");
             start.ArgumentList.Add("daemon");
             start.ArgumentList.Add("--events");
             return Process.Start(start);

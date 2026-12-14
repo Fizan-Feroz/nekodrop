@@ -346,6 +346,53 @@ impl HardwareBackend for WindowsHardwareBackend {
         self.children.lock().unwrap_or_else(|e| e.into_inner()).radio = Some(self.spawn(&exe, l.args, g, true)?);
         Ok(())
     }
+    fn ensure_firmware(&self, c: &CardInfo) -> Result<()> {
+        use crate::card_catalog::ChipKind;
+        if matches!(
+            c.profile.chip,
+            ChipKind::Rtl8852 | ChipKind::Rtl8852Usb | ChipKind::Plugin
+        ) {
+            return Ok(());
+        }
+        let dev_spec = if let Some(fam) = c.profile.radio_family.as_deref().filter(|s| !s.is_empty()) {
+            fam.to_string()
+        } else {
+            format!("{}:{}", c.profile.vendor_id, c.profile.device_id)
+        };
+        let fw_dir = self.root.join("radio").join("firmware");
+        let engine = self.root.join("nekodrop-engine.exe");
+        let cli = self.root.join("nekodrop-cli.exe");
+        let (program, prefix): (PathBuf, &[&str]) = if engine.is_file() {
+            (engine, &["cli", "fetch-firmware"])
+        } else if cli.is_file() {
+            (cli, &["fetch-firmware"])
+        } else {
+            return Ok(());
+        };
+        let mut cmd = std::process::Command::new(&program);
+        cmd.args(prefix)
+            .args(["--device", &dev_spec, "--dest"])
+            .arg(&fw_dir);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let out = cmd
+            .output()
+            .map_err(|e| format!("failed to launch firmware fetcher {}: {e}", program.display()))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            Err(if err.is_empty() {
+                format!("firmware download for {dev_spec} exited with {}", out.status)
+            } else {
+                err
+            })
+        }
+    }
     fn awdl(&self, ch: i32, he: bool, single: bool, stable: bool, g: u64) -> Result<()> {
         let exe = self.root.join("awdl/awdld.exe");
         let mut args = vec!["-c".into(), ch.to_string()];

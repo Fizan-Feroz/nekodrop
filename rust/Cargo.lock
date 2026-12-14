@@ -1017,6 +1017,22 @@ dependencies = [
  "tracing",
  "uuid",
  "windows-sys 0.59.0",
+ "zip",
+]
+
+[[package]]
+name = "nekodrop-engine"
+version = "0.1.0"
+dependencies = [
+ "nekodrop-airdrop",
+ "nekodrop-cli",
+ "nekodrop-core",
+ "nekodrop-flclash-link",
+ "nekodrop-localsend",
+ "nekodrop-mta",
+ "nekodrop-quickshare",
+ "nekodrop-service",
+ "nekodrop-xiaomi",
 ]
 
 [[package]]
@@ -1037,6 +1053,10 @@ dependencies = [
  "uuid",
  "windows-sys 0.59.0",
 ]
+
+[[package]]
+name = "nekodrop-flclash-shim"
+version = "0.1.0"
 
 [[package]]
 name = "nekodrop-huaweishare"

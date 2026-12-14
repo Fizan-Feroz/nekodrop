@@ -27,9 +27,13 @@ fn find_exe(arg: Option<&str>) -> Result<PathBuf> {
     }
     let repo = find_repo_root()?;
     for c in [
+        "rust/target/release/nekodrop-engine.exe",
+        "rust/target/release/nekodrop-engine",
+        "build/stage/nekodrop-engine.exe",
         "rust/target/release/nekodrop-airdrop.exe",
         "rust/target/release/nekodrop-airdrop",
         "build/stage/nekodrop-airdrop.exe",
+        "rust/target/debug/nekodrop-engine.exe",
         "rust/target/debug/nekodrop-airdrop.exe",
         "rust/target/debug/nekodrop-airdrop",
     ] {
@@ -54,7 +58,15 @@ impl Engine {
         let log = work.join(format!("{role}.log"));
         let stderr_file =
             File::create(&log).map_err(|e| format!("{}: {e}", log.display()))?;
-        let mut proc = Command::new(exe)
+        let mut cmd = Command::new(exe);
+        if exe
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.eq_ignore_ascii_case("nekodrop-engine"))
+        {
+            cmd.arg("airdrop");
+        }
+        let mut proc = cmd
             .args(args)
             .current_dir(work)
             .stdin(Stdio::piped())

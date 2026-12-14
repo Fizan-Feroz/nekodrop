@@ -56,7 +56,35 @@ impl Launch {
         }
     }
 
+    fn applet_name(&self) -> Option<&'static str> {
+        if self.plugin.is_some() {
+            return Some("plugin-host");
+        }
+        match self.name.as_str() {
+            "airdrop" => Some("airdrop"),
+            "localsend" => Some("localsend"),
+            "mta" => Some("mta"),
+            "quickshare" => Some("quickshare"),
+            "xiaomi" | "xiaomi-lyra" => Some("xiaomi"),
+            _ => None,
+        }
+    }
+
     pub fn program(&self) -> PathBuf {
+        self.resolve_command().0
+    }
+
+    /// Resolves `(executable, prefix_args)`. Prefers the unified multi-call
+    /// `nekodrop-engine.exe` for GPL-2.0 built-ins; keeps `nekodrop-huaweishare.exe`
+    /// (GPL-3.0) and `nekodrop-plugin-host.exe` standalone, and falls back to
+    /// standalone `nekodrop-<stem>.exe` when `nekodrop-engine.exe` is absent.
+    pub fn resolve_command(&self) -> (PathBuf, Vec<String>) {
+        if let Some(applet) = self.applet_name() {
+            let unified = self.app.join("nekodrop-engine.exe");
+            if unified.is_file() {
+                return (unified, vec![applet.to_string()]);
+            }
+        }
         let stem = if self.plugin.is_some() {
             "plugin-host"
         } else if self.name == "xiaomi-lyra" {
@@ -64,7 +92,7 @@ impl Launch {
         } else {
             &self.name
         };
-        self.app.join(format!("nekodrop-{stem}.exe"))
+        (self.app.join(format!("nekodrop-{stem}.exe")), Vec::new())
     }
 
     pub fn spec(self) -> ProtocolSpec {
@@ -136,7 +164,7 @@ impl Launch {
     }
 
     async fn spawn(&self, mut settings: Settings, net: &Network) -> Result<Child, String> {
-        let binary = self.program();
+        let (binary, mut args) = self.resolve_command();
         if !binary.is_file() {
             return Err("protocol executable unavailable".into());
         }
@@ -159,10 +187,10 @@ impl Launch {
             self.log(engine.take_logs());
             return Ok(Child::Air(Box::new(engine)));
         }
-        let mut args = if let Some(p) = &self.plugin {
-            vec![p.manifest.id.clone(), net.0.clone(), net.1.to_string()]
+        if let Some(p) = &self.plugin {
+            args.extend([p.manifest.id.clone(), net.0.clone(), net.1.to_string()]);
         } else {
-            vec![
+            args.extend([
                 "--name".into(),
                 settings.device_name,
                 "--folder".into(),
@@ -171,8 +199,8 @@ impl Launch {
                 net.0.clone(),
                 "--prefix".into(),
                 net.1.to_string(),
-            ]
-        };
+            ]);
+        }
         if self.name == "xiaomi-lyra" {
             args.push("--lyra".into());
         }
