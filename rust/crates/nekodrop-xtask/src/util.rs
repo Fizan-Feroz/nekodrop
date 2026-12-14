@@ -38,22 +38,34 @@ pub fn read_lf(path: &Path) -> Result<String> {
     Ok(read_text(path)?.0)
 }
 
+fn normalize_lf(s: &str) -> std::borrow::Cow<'_, str> {
+    if s.contains('\r') {
+        std::borrow::Cow::Owned(s.replace("\r\n", "\n"))
+    } else {
+        std::borrow::Cow::Borrowed(s)
+    }
+}
+
 /// Replaces `old` with `new` exactly `expected` times; errors otherwise.
 pub fn replace_count(text: &str, old: &str, new: &str, expected: usize, err: &str) -> Result<String> {
-    let count = text.matches(old).count();
+    let old = normalize_lf(old);
+    let new = normalize_lf(new);
+    let count = text.matches(old.as_ref()).count();
     if count != expected {
         return Err(err.to_string());
     }
-    Ok(text.replace(old, new))
+    Ok(text.replace(old.as_ref(), new.as_ref()))
 }
 
 /// Replaces `old` with `new` exactly once; errors if count != 1.
 pub fn replace_one(text: &str, old: &str, new: &str, err: &str) -> Result<String> {
-    let count = text.matches(old).count();
+    let old = normalize_lf(old);
+    let new = normalize_lf(new);
+    let count = text.matches(old.as_ref()).count();
     if count != 1 {
         return Err(err.to_string());
     }
-    Ok(text.replacen(old, new, 1))
+    Ok(text.replacen(old.as_ref(), new.as_ref(), 1))
 }
 
 /// Idempotently applies a single anchor replacement to `path`.
@@ -66,11 +78,12 @@ pub fn patch_once(
     script_hint: &str,
 ) -> Result<()> {
     let (text, eol) = read_text(path)?;
+    let marker = normalize_lf(marker);
     let name = path
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string());
-    if text.contains(marker) {
+    if text.contains(marker.as_ref()) {
         println!("{name}: {label} already patched");
         return Ok(());
     }

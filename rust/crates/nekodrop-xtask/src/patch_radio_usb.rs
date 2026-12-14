@@ -366,31 +366,23 @@ pub fn run(root: &Path) -> Result<()> {
     if text.contains(MARKER) {
         println!("winawdl_radio.cpp: USB transport already patched");
     } else {
-        for (what, old) in [
-            ("the include block", INC_OLD),
-            ("the usage line", USAGE_OLD),
-            ("the serve_client signature", SIG_OLD),
-            ("the doorbell lambda", KICK_OLD),
-            ("the options struct", OPT_OLD),
-            ("the option parser", PARSE_OLD),
-            ("the transport open", MAIN_OLD),
-            ("the client loop", LOOP_OLD),
+        for (what, old, new) in [
+            ("the include block", INC_OLD, INC_NEW),
+            ("the usage line", USAGE_OLD, USAGE_NEW),
+            ("the serve_client signature", SIG_OLD, SIG_NEW),
+            ("the doorbell lambda", KICK_OLD, KICK_NEW),
+            ("the options struct", OPT_OLD, OPT_NEW),
+            ("the option parser", PARSE_OLD, PARSE_NEW),
+            ("the transport open", MAIN_OLD, MAIN_NEW),
+            ("the client loop", LOOP_OLD, LOOP_NEW),
         ] {
-            if text.matches(old).count() != 1 {
-                return Err(format!(
-                    "winawdl_radio.cpp: {what} moved; update patch-radio-usb"
-                ));
-            }
+            text = replace_one(
+                &text,
+                old,
+                new,
+                &format!("winawdl_radio.cpp: {what} moved; update patch-radio-usb"),
+            )?;
         }
-        text = text
-            .replacen(INC_OLD, INC_NEW, 1)
-            .replacen(USAGE_OLD, USAGE_NEW, 1)
-            .replacen(SIG_OLD, SIG_NEW, 1)
-            .replacen(KICK_OLD, KICK_NEW, 1)
-            .replacen(OPT_OLD, OPT_NEW, 1)
-            .replacen(PARSE_OLD, PARSE_NEW, 1)
-            .replacen(MAIN_OLD, MAIN_NEW, 1)
-            .replacen(LOOP_OLD, LOOP_NEW, 1);
         write_text(&radio, &text, radio_eol)?;
         println!("winawdl_radio.cpp: --usb vid:pid drives a Kestrel USB adapter");
     }
@@ -466,21 +458,18 @@ pub fn run(root: &Path) -> Result<()> {
     if stext.contains("nekodrop (USB)") {
         println!("awdl_sniff.cpp: USB open path already present");
     } else {
-        for (what, old) in [
-            ("the include block", SNIFF_INC_OLD),
-            ("the transport open", SNIFF_OPEN_OLD),
-            ("the Init call", SNIFF_INIT_OLD),
+        for (what, old, new) in [
+            ("the include block", SNIFF_INC_OLD, SNIFF_INC_NEW),
+            ("the transport open", SNIFF_OPEN_OLD, SNIFF_OPEN_NEW),
+            ("the Init call", SNIFF_INIT_OLD, SNIFF_INIT_NEW),
         ] {
-            if stext.matches(old).count() != 1 {
-                return Err(format!(
-                    "awdl_sniff.cpp: {what} moved; update patch-radio-usb"
-                ));
-            }
+            stext = replace_one(
+                &stext,
+                old,
+                new,
+                &format!("awdl_sniff.cpp: {what} moved; update patch-radio-usb"),
+            )?;
         }
-        stext = stext
-            .replacen(SNIFF_INC_OLD, SNIFF_INC_NEW, 1)
-            .replacen(SNIFF_OPEN_OLD, SNIFF_OPEN_NEW, 1)
-            .replacen(SNIFF_INIT_OLD, SNIFF_INIT_NEW, 1);
         write_text(&sniff, &stext, sniff_eol)?;
         println!("awdl_sniff.cpp: --usb vid:pid + --width/--tx monitor census added");
     }
@@ -549,23 +538,19 @@ pub fn run(root: &Path) -> Result<()> {
     if text.contains("bool usb = false") {
         println!("winawdl_radio.cpp: USB auto aggregated rate already set");
     } else {
-        for (what, old) in [
-            ("the data_rates signature", DR_SIG_OLD),
-            ("the data_rates body", DR_BODY_OLD),
-            ("the data_rates validation call", DR_CALL1_OLD),
-            ("the data_rates session call", DR_CALL2_OLD),
+        for (what, old, new) in [
+            ("the data_rates signature", DR_SIG_OLD, DR_SIG_NEW),
+            ("the data_rates body", DR_BODY_OLD, DR_BODY_NEW),
+            ("the data_rates validation call", DR_CALL1_OLD, DR_CALL1_NEW),
+            ("the data_rates session call", DR_CALL2_OLD, DR_CALL2_NEW),
         ] {
-            if text.matches(old).count() != 1 {
-                return Err(format!(
-                    "winawdl_radio.cpp: {what} moved; update patch-radio-usb"
-                ));
-            }
+            text = replace_one(
+                &text,
+                old,
+                new,
+                &format!("winawdl_radio.cpp: {what} moved; update patch-radio-usb"),
+            )?;
         }
-        text = text
-            .replacen(DR_SIG_OLD, DR_SIG_NEW, 1)
-            .replacen(DR_BODY_OLD, DR_BODY_NEW, 1)
-            .replacen(DR_CALL1_OLD, DR_CALL1_NEW, 1)
-            .replacen(DR_CALL2_OLD, DR_CALL2_NEW, 1);
         write_text(&radio, &text, radio_eol)?;
         println!("winawdl_radio.cpp: USB auto uses an aggregated rate (no TX-verdict feedback)");
     }

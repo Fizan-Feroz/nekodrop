@@ -324,21 +324,18 @@ pub fn run(winawdl_root: &Path) -> Result<()> {
     if text.contains(GROUP_MARKER) {
         println!("winawdl_radio.cpp: group data already counted");
     } else {
-        for (what, old) in [
-            ("the session counters", GROUP_FIELD_OLD),
-            ("the data frame count", GROUP_RX_OLD),
-            ("the client-gone summary", GROUP_LOG_OLD),
+        for (what, old, new) in [
+            ("the session counters", GROUP_FIELD_OLD, GROUP_FIELD_NEW),
+            ("the data frame count", GROUP_RX_OLD, GROUP_RX_NEW),
+            ("the client-gone summary", GROUP_LOG_OLD, GROUP_LOG_NEW),
         ] {
-            if text.matches(old).count() != 1 {
-                return Err(format!(
-                    "winawdl_radio.cpp: {what} moved; update patch-radio-rtl (#205)"
-                ));
-            }
+            text = replace_one(
+                &text,
+                old,
+                new,
+                &format!("winawdl_radio.cpp: {what} moved; update patch-radio-rtl (#205)"),
+            )?;
         }
-        text = text
-            .replacen(GROUP_FIELD_OLD, GROUP_FIELD_NEW, 1)
-            .replacen(GROUP_RX_OLD, GROUP_RX_NEW, 1)
-            .replacen(GROUP_LOG_OLD, GROUP_LOG_NEW, 1);
         write_text(&radio, &text, radio_eol)?;
         println!("winawdl_radio.cpp: counts group-addressed data frames (#205)");
     }
@@ -375,21 +372,18 @@ pub fn run(winawdl_root: &Path) -> Result<()> {
     if text.contains(GRANT_MARKER) {
         println!("winawdl_radio.cpp: RTL8852B Bluetooth grant already shared");
     } else {
-        for (what, old) in [
-            ("main", GRANT_CLASS_OLD),
-            ("the session setup", GRANT_START_OLD),
-            ("the shutdown", GRANT_STOP_OLD),
+        for (what, old, new) in [
+            ("main", GRANT_CLASS_OLD, GRANT_CLASS_NEW),
+            ("the session setup", GRANT_START_OLD, GRANT_START_NEW),
+            ("the shutdown", GRANT_STOP_OLD, GRANT_STOP_NEW),
         ] {
-            if text.matches(old).count() != 1 {
-                return Err(format!(
-                    "winawdl_radio.cpp: {what} moved; update patch-radio-rtl (RTL8852B Bluetooth grant)"
-                ));
-            }
+            text = replace_one(
+                &text,
+                old,
+                new,
+                &format!("winawdl_radio.cpp: {what} moved; update patch-radio-rtl (RTL8852B Bluetooth grant)"),
+            )?;
         }
-        text = text
-            .replacen(GRANT_CLASS_OLD, GRANT_CLASS_NEW, 1)
-            .replacen(GRANT_START_OLD, GRANT_START_NEW, 1)
-            .replacen(GRANT_STOP_OLD, GRANT_STOP_NEW, 1);
         write_text(&radio, &text, radio_eol)?;
         println!("winawdl_radio.cpp: the RTL8852B shares its antenna with Bluetooth while idle");
     }
@@ -398,21 +392,19 @@ pub fn run(winawdl_root: &Path) -> Result<()> {
     if text.contains(MARKER) {
         println!("winawdl_radio.cpp: already patched");
     } else {
-        for (what, old) in [
-            ("forward_received", FWD),
-            ("the receive check", RX_OLD),
-            ("the pipe loop", LOOP_OLD),
+        let helper_fwd = format!("{HELPER}{FWD}");
+        for (what, old, new) in [
+            ("forward_received", FWD, helper_fwd.as_str()),
+            ("the receive check", RX_OLD, RX_NEW),
+            ("the pipe loop", LOOP_OLD, LOOP_NEW),
         ] {
-            if text.matches(old).count() != 1 {
-                return Err(format!(
-                    "winawdl_radio.cpp: {what} moved; update patch-radio-rtl"
-                ));
-            }
+            text = replace_one(
+                &text,
+                old,
+                new,
+                &format!("winawdl_radio.cpp: {what} moved; update patch-radio-rtl"),
+            )?;
         }
-        text = text
-            .replacen(FWD, &format!("{HELPER}{FWD}"), 1)
-            .replacen(RX_OLD, RX_NEW, 1)
-            .replacen(LOOP_OLD, LOOP_NEW, 1);
         write_text(&radio, &text, radio_eol)?;
         println!("winawdl_radio.cpp: the radio reports the phone's 5 GHz AWDL channel");
     }
