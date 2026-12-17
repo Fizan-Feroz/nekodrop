@@ -179,7 +179,7 @@ async fn download(
     };
     let mut stage = AsyncAtomicTempFile::new(folder, limit, false).await?;
     let mut hash = Md5::new();
-    let mut buf = vec![0; 131072];
+    let mut buf = vec![0; nekodrop_transfer::tuning::size("xiaomi", "download")];
     progress(0);
     loop {
         let n = timeout(IDLE, reader.read(&mut buf)).await??;
@@ -369,6 +369,7 @@ pub async fn run(ip: Ipv4Addr, folder: PathBuf) -> Result<()> {
         let Some(v)=cmd else {break};
         let id=v["id"].as_str().unwrap_or_default();
         match v["do"].as_str().unwrap_or_default(){
+            "buffers" => println!("{}", nekodrop_transfer::tuning::command("xiaomi", &v)),
         "quit"=>break,
         "cancel"|"answer"=>if let Some(job)=jobs.lock().unwrap().get(id){
         let accept=v["do"]=="answer"&&v["accept"]==true;

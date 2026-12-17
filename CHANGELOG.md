@@ -10,16 +10,18 @@
 
 ### AI 助手 · MCP
 
-- 安装程序新增可选 Rust MCP 组件。侧栏打开 AI 助手，复制提示词或 JSON 即可连接本地客户端。读取、限时写入和网卡试验分别控制。
+- 安装程序新增可选 Rust MCP 组件。侧栏打开 AI 助手，复制提示词或 JSON 即可连接本地客户端。读取、写入和性能调优分别控制。写入时长可选 30 分钟、1 小时、本次运行或永久。
 - 诊断支持查看协议、无线电和传输阶段，搜索随版本发布的中英文 Wiki，调用排障与网卡适配工作流。
 - 新增双端对测和手机实测流程、配置导出与速度中位数对比。服务在试验结束后恢复原网卡参数。
-- [使用指南](https://github.com/zheznanohana/nekodrop/wiki/MCP)
+- 七条传输路径支持按 KiB 调节缓冲区，调优配置支持导出、校验导入和一键还原。商店可安装网卡实验包，也可导入本地 `.nekoexp` 文件。
+- [使用指南](https://github.com/zheznanohana/nekodrop/wiki/MCP) · [实验包开发](https://github.com/zheznanohana/nekodrop/wiki/Experiments)
 
 ### AI assistant · MCP
 
-- Optional Rust MCP bridge with native setup, read access, timed changes and a separate radio trial switch.
+- Optional Rust MCP bridge with native setup, read access, timed or persistent write access and a separate tuning switch.
 - Inspect live protocols, radio state and transfer stages. Search the bundled Wiki and load troubleshooting and Wi-Fi adapter workflows.
 - Compare two-PC and phone-assisted transfers, export a radio profile and measure temporary settings with automatic restoration.
+- Tune protocol buffers in KiB. Export, validate, import and restore tuning profiles. Install adapter experiments from the store or local files.
 - [Setup and testing](https://github.com/zheznanohana/nekodrop/wiki/MCP-en)
 
 ---

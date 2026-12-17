@@ -34,8 +34,7 @@ pub const ASK_TIMEOUT: Duration = Duration::from_secs(90);
 pub const UPLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long the receiver may take to put a file of 8 GiB or more in its place before it answers.
 const LARGE_ANSWER_TIMEOUT: Duration = Duration::from_secs(120);
-const IO_BLOCK_BYTES: usize = 512 * 1024;
-const CHUNK_FLUSH_BYTES: usize = 64 * 1024;
+
 const MAX_RESPONSE_BYTES: u64 = 1024 * 1024;
 
 #[derive(Clone, Debug)]
@@ -728,9 +727,11 @@ pub async fn deliver(
 
     let started = Instant::now();
     let broken = |e: cpio::CpioError| DeliverError::Failed { reached: true, detail: e.0 };
-    let mut wire_buf = Vec::with_capacity(IO_BLOCK_BYTES + CHUNK_FLUSH_BYTES + 1024);
+    let block=nekodrop_transfer::tuning::size("airdrop","fileRead");
+    let flush=nekodrop_transfer::tuning::size("airdrop","flushThreshold");
+    let mut wire_buf = Vec::with_capacity(block + flush + 1024);
     wire_buf.resize(HEADROOM, 0);
-    let mut read_buf = vec![0u8; IO_BLOCK_BYTES];
+    let mut read_buf = vec![0u8; block];
     let mut packed = packer.start(&mut wire_buf).map_err(broken)?;
 
     for file in files {
@@ -759,7 +760,7 @@ pub async fn deliver(
             remaining -= n as u64;
             packed += packer.data(&read_buf[..n], &mut wire_buf);
             watch.progress(packed);
-            if wire_buf.len() >= HEADROOM + CHUNK_FLUSH_BYTES {
+            if wire_buf.len() >= HEADROOM + flush {
                 write_chunk(&mut conn, &mut wire_buf, watch).await?;
                 wire_buf.truncate(HEADROOM);
             }
@@ -894,7 +895,7 @@ mod tests {
     #[test]
     fn upload_reuses_one_frame_without_stale_prefix_or_trailer() {
         let mut buf = vec![0; HEADROOM];
-        for n in [15, 16, IO_BLOCK_BYTES + 32, 1, 0xffff, 0x10000] {
+        for n in [15, 16, 512 * 1024 + 32, 1, 0xffff, 0x10000] {
             buf.resize(HEADROOM + n, 0xa5);
             let frame = frame_chunk(&mut buf);
             let prefix = format!("{n:x}\r\n");

@@ -528,6 +528,7 @@ pub fn run_with_args(args: &[String]) -> Result<()> {
             Ok(Input::Command(v)) => {
                 let id = v["id"].as_str().unwrap_or_default().to_owned();
                 match v["do"].as_str().unwrap_or_default() {
+            "buffers" => println!("{}", nekodrop_transfer::tuning::command("mta", &v)),
                     "config" => visible = v["values"]["discoverable"] == true,
                     "look" => looking = v["on"] == true,
                     "radio_yield" => paused = v["on"] == true,

@@ -85,6 +85,11 @@ pub struct ServiceConfig {
     pub coex_plan: bool,
     /// Experimental high-throughput mode (`awdld -H -M 1500`).
     pub high_throughput: bool,
+    /// Baseline of the flags saved via native tuning. Other preferences are untouched.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radio_baseline: Option<[Option<bool>;5]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_baseline: Option<[i32;2]>,
     /// Reuse one AWDL address for every radio start in a Windows session.
     pub stable_awdl_address: bool,
     /// Experimental station data-plane acceleration.
@@ -135,6 +140,8 @@ impl Default for ServiceConfig {
             fast_unlock: false,
             coex_plan: false,
             high_throughput: false,
+            radio_baseline: None,
+            channel_baseline: None,
             stable_awdl_address: true,
             data_plane_accel: false,
             station_wifi6: false,

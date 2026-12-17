@@ -15,6 +15,9 @@ fn identity(v: &Value) -> Value {
         r["highThroughput"],
         r["dataPlaneAccel"],
         r["coexPlan"],
+        r["stationWifi6"],
+        r["fastUnlock"],
+        v["buffers"],
         r["radioTrial"]
     ])
 }

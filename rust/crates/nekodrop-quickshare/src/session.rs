@@ -27,7 +27,6 @@ const MAX_FRAME: usize = 5 << 20;
 pub const MAX_CONTROL: usize = 1 << 20;
 const MAX_QUEUED: usize = 8 * MAX_CONTROL;
 const LAN_CHUNK: usize = 64 * 1024;
-const BLUETOOTH_CHUNK: usize = 16 * 1024;
 
 const HOST_WAIT: Duration = Duration::from_millis(3500);
 const DIAL_WAIT: Duration = Duration::from_millis(2500);
@@ -60,8 +59,8 @@ impl Stream {
     /// and a cancel close to what really went over the air.
     pub fn bluetooth(tcp: TcpStream) -> Self {
         let socket = socket2::SockRef::from(&tcp);
-        let _ = socket.set_send_buffer_size(BLUETOOTH_CHUNK);
-        let _ = socket.set_recv_buffer_size(BLUETOOTH_CHUNK);
+        let _ = socket.set_send_buffer_size(nekodrop_transfer::tuning::size("quickshare", "relaySend"));
+        let _ = socket.set_recv_buffer_size(nekodrop_transfer::tuning::size("quickshare", "relayReceive"));
         Self::lan(tcp)
     }
 
@@ -278,9 +277,9 @@ impl Session {
 
     pub fn chunk_size(&self) -> usize {
         if self.upgrade.is_none() || self.upgraded {
-            LAN_CHUNK
+            nekodrop_transfer::tuning::size("quickshare", "lanChunk")
         } else {
-            BLUETOOTH_CHUNK
+            nekodrop_transfer::tuning::size("quickshare", "bluetoothChunk")
         }
     }
 

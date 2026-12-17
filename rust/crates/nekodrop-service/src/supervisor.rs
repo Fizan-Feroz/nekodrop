@@ -366,9 +366,12 @@ impl SupervisorInner {
         self.rt.retry_at = None;
         self.rt.commands.clear();
     }
+    fn effective_pin(&self)->i32 {
+        if let Some((_ ,_, "pinChannel",ch))=self.trial{ch}else{self.config.pin_channel}
+    }
     fn channel(&self) -> i32 {
         [
-            self.config.pin_channel,
+            self.effective_pin(),
             self.channel,
             self.config.peer_channel,
             self.config.start_channel,
@@ -469,7 +472,7 @@ impl SupervisorInner {
 pub struct SupervisorInner {
     // Runtime overlay, never serialized to ServiceConfig. Only the owning
     // control connection can end a trial before the watchdog deadline.
-    trial: Option<(u64, Instant, &'static str, bool)>,
+    trial: Option<(u64, Instant, &'static str, i32)>,
     next_trial: Option<Instant>,
     rt: SupervisorRuntime,
     pub config: ServiceConfig,
@@ -509,11 +512,15 @@ impl SupervisorInner {
 
     fn launch_config(&self) -> ServiceConfig {
         let mut cfg = self.config.clone();
-        if let Some((_, _, key, value)) = self.trial {
+        if let Some((_, _, key, raw)) = self.trial {
+            let value=raw!=0;
             match key {
+                "pinChannel"=>{cfg.pin_channel=raw;if raw!=0{cfg.peer_channel=0;}},
                 "highThroughput" => cfg.high_throughput = value,
                 "dataPlaneAccel" => cfg.data_plane_accel = value,
                 "coexPlan" => cfg.coex_plan = value,
+                "stationWifi6" => cfg.station_wifi6=value,
+                "fastUnlock" => cfg.fast_unlock=value,
                 _ => {}
             }
         }
@@ -547,11 +554,13 @@ impl SupervisorInner {
             "dataPlaneAccel": self.config.data_plane_accel,
             "stationWifi6": self.config.station_wifi6,
             "supportedOptions": supported_options,
-            "radioTrial": self.trial.map(|(_,_,key,on)|json!({"key":key,"on":on})),
+            "radioSaved": self.config.radio_baseline.is_some() || self.config.channel_baseline.is_some(),
+            "radioTrial": self.trial.map(|(_,_,key,on)|json!({"key":key,"on":if key=="pinChannel"{json!(on)}else{json!(on!=0)}})),
             "keepWindowsMac": self.config.keep_windows_mac,
             "quickReleaseOnDemand": self.config.quick_release_ondemand,
             "idleSeconds": self.config.idle_seconds,
             "card": self.card_name,
+            "hardwareId":self.active_profile.as_ref().map(|p|p.hardware_id()),
             "manualCard": self.config.manual_card,
             "manualModel": self.config.manual_model,
             "wifi": self.wifi,
@@ -783,6 +792,72 @@ impl Supervisor {
         let mut save = false;
         match action {
             "status" => return vec![s.snapshot()],
+            "radio-profile" => {
+                if cmd["reset"]==true {
+                    s.stop_trial(now);
+                    if let Some([ch,peer])=s.config.channel_baseline.take(){
+                        s.config.pin_channel=ch;
+                        s.config.peer_channel=peer;
+                        s.rt.peer=None;
+                        s.rt.avoid5=false;
+                        save=true;
+                    }
+                    if let Some(old)=s.config.radio_baseline.take(){
+                        let c=&mut s.config;
+                        for (slot,prior) in [&mut c.high_throughput,&mut c.data_plane_accel,&mut c.coex_plan,&mut c.station_wifi6,&mut c.fast_unlock].into_iter().zip(old){
+                            if let Some(v)=prior{*slot=v;}
+                        }
+                        save=true;
+                    }
+                    if save{s.relaunch();}
+                }else if let Some(options)=cmd["options"].as_object(){
+                    let Some(profile)=s.active_profile.as_ref() else{return replies};
+                    let allowed=radio_backends::supported_options(profile).to_wire_names();
+                    let keys=["highThroughput","dataPlaneAccel","coexPlan","stationWifi6","fastUnlock"];
+                    if s.trial.is_some() || cmd["card"]!=profile.hardware_id() ||
+                        !options.iter().all(|(k,v)|if k=="pinChannel"{matches!(v.as_u64(),Some(0|6|44|149))}
+                            else{keys.contains(&k.as_str())&&allowed.contains(&k.as_str())&&v.is_boolean()}) {return replies;}
+                    let c=&mut s.config;
+                    for (i,slot) in [&mut c.high_throughput,&mut c.data_plane_accel,&mut c.coex_plan,&mut c.station_wifi6,&mut c.fast_unlock].into_iter().enumerate(){
+                        if let Some(v)=options.get(keys[i]).and_then(Value::as_bool).filter(|v|*v!=*slot){
+                            c.radio_baseline.get_or_insert([None;5])[i].get_or_insert(*slot);
+                            *slot=v;
+                            save=true;
+                        }
+                    }
+                    if let Some(ch)=cmd["options"]["pinChannel"].as_i64().map(|v|v as i32).filter(|ch|*ch!=c.pin_channel){
+                        c.channel_baseline.get_or_insert([c.pin_channel,c.peer_channel]);
+                        c.pin_channel=ch;
+                        if ch!=0{c.peer_channel=0;}
+                        s.rt.peer=None;
+                        s.rt.avoid5=false;
+                        save=true;
+                    }
+                    if save{s.relaunch();}
+                }else if let Some((owner,deadline,key,on))=s.trial {
+                    if owner!=id || now>=deadline || s.state!=RadioState::On || s.mode_changing || s.rx_deaf.is_deaf(){ return replies; }
+                    let cfg=&mut s.config;
+                    if key=="pinChannel"{
+                        cfg.channel_baseline.get_or_insert([cfg.pin_channel,cfg.peer_channel]);
+                        cfg.pin_channel=on;
+                        if on!=0{cfg.peer_channel=0;}
+                    }else{
+                    let (index,slot)=match key{
+                        "highThroughput"=>(0,&mut cfg.high_throughput),
+                        "dataPlaneAccel"=>(1,&mut cfg.data_plane_accel),
+                        "coexPlan"=>(2,&mut cfg.coex_plan),
+                        "stationWifi6"=>(3,&mut cfg.station_wifi6),
+                        "fastUnlock"=>(4,&mut cfg.fast_unlock),
+                        _=>return replies
+                    };
+                    cfg.radio_baseline.get_or_insert([None;5])[index].get_or_insert(*slot);
+                    *slot=on!=0;
+                    }
+                    s.trial=None;
+                    s.next_trial=Some(now+Duration::from_secs(120));
+                    save=true;
+                }
+            }
             "radio-trial" => {
                 if cmd["stop"] == true {
                     if s.trial.is_some_and(|t| t.0 == id) {
@@ -790,15 +865,21 @@ impl Supervisor {
                     }
                 } else {
                     let Some(profile) = s.active_profile.as_ref() else { return replies };
-                    let Some(key) = radio_backends::supported_options(profile).to_wire_names()
-                        .into_iter().find(|&k| cmd["key"] == k && matches!(k, "highThroughput" | "dataPlaneAccel" | "coexPlan"))
-                    else { return replies };
-                    let Some(on) = on else { return replies };
+                    let (key,on,unchanged)=if cmd["key"]=="pinChannel"{
+                        let Some(ch @ (0|6|44|149))=cmd["on"].as_i64() else{return replies};
+                        ("pinChannel",ch as i32,s.config.pin_channel==ch as i32)
+                    }else{
+                        let Some(key) = radio_backends::supported_options(profile).to_wire_names()
+                            .into_iter().find(|&k| cmd["key"] == k && matches!(k, "highThroughput" | "dataPlaneAccel" | "coexPlan" | "fastUnlock" | "stationWifi6"))
+                        else { return replies };
+                        let Some(on) = on else { return replies };
+                        (key,i32::from(on),s.snapshot()[key]==on)
+                    };
                     if s.trial.is_some() || s.next_trial.is_some_and(|t| now < t)
                         || s.state != RadioState::On || s.mode_changing || s.rt.stopping
                         || s.rt.retained || s.rt.pending.is_some() || s.config.card_off_bus
                         || s.rx_deaf.is_deaf() || !s.concurrent_fallback.is_empty()
-                        || s.snapshot()[key] == on { return replies; }
+                        || unchanged { return replies; }
                     s.trial = Some((id, now + Duration::from_secs(120), key, on));
                     s.relaunch();
                 }

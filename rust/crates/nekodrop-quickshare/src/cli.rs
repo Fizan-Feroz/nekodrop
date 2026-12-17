@@ -126,6 +126,7 @@ fn handle(engine: &Arc<Engine>, command: &Value, bluetooth_port: u16) {
             .collect()
     };
     match text("do") {
+            "buffers" => engine.emit("buffer-status", nekodrop_transfer::tuning::command("quickshare", command)),
         "look" => engine.look(command["on"] == true),
         "nudge" => engine.nudge(),
         "answer" => engine.answer(text("id"), command["accept"] == true),

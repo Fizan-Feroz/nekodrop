@@ -122,9 +122,9 @@ impl Ui {
             return;
         }
         let dialog = rfd::AsyncFileDialog::new()
-            .add_filter(L::t("store.fileFilter"), &["zip", "nekoplugin"]);
+            .add_filter(L::t("store.fileFilter"), &["zip", "nekoplugin", "nekoexp"]);
         pick_path(w, cx, dialog, false, |s, path, cx| {
-            s.perform("install_plugin_file", json!({"path":path}), cx)
+            s.perform(if path.extension().is_some_and(|s|s.eq_ignore_ascii_case("nekoexp")){"experiment_file"}else{"install_plugin_file"}, json!({"path":path}), cx)
         });
     }
     pub fn pending_modules(&self) -> Option<&Vec<String>> {
@@ -600,6 +600,28 @@ impl Ui {
                 ))
             }
             y += h + 10.;
+        }
+        let packs=items(&self.prefs.installed["experiments"]);
+        let online=items(&self.prefs.shop.catalog["experiments"]);
+        if !packs.is_empty() || !online.is_empty(){
+            d=d.child(strong(txt(31.,y+16.,480.,L::t("exp.title"),13.,INK)));y+=36.;
+            for (i,(p,installed)) in packs.iter().map(|p|(p,true)).chain(online.iter().filter(|p|!packs.iter().any(|x|x["id"]==p["id"])).map(|p|(p,false))).enumerate(){
+                let entry=p.clone();
+                let name=format!("{}  {}",text(p,"name"),text(p,"version"));
+                let detail=format!("{} · {} · {}",text(p,"author"),if installed{L::t("store.installed")}else{text(p,"source").to_owned()},strings(&p["hardware"]).join(", "));
+                let (body,h)=card_text(cx,y+47.,486.,detail,12.);
+                let label=L::t(if installed{"store.uninstall"}else{"store.add"});
+                let w=button_w(&label).max(84.);
+                d=d.child(panel(16.,y,520.,h+62.,8.,CARD))
+                    .child(strong(txt(31.,y+23.,480.-w,name.clone(),13.,INK))).child(body)
+                    .child(click(button(520.-w,y+9.,w,28.,label.clone(),false),123000+i,cx,move|s,w,cx|{
+                        if s.prefs.busy{return}
+                        let payload=entry.clone();
+                        let ask=L::f(if installed{"store.uninstallAsk"}else{"store.installAsk"}, &[&name]);
+                        confirm::open(cx,w,ask,label.clone(),move|s,cx|s.perform(if installed{"experiment_remove"}else{"experiment_install"},payload,cx));
+                    }));
+                y+=h+72.;
+            }
         }
         let themes = items(&self.prefs.shop.catalog["themes"]);
         if !themes.is_empty() && !self.state.themes.is_empty() {

@@ -18,7 +18,7 @@ command = 'C:\Program Files\nekodrop\nekodrop-mcp.exe'
 args = ["--stdio"]
 ```
 
-每次启动默认关闭。开启后为只读；**允许写入**生效 30 分钟，关闭可立即撤权。**允许网卡调优**在开启写入后单独选择。页面显示本次调用与修改次数。重新运行安装程序并取消勾选 AI 助手可以移除组件。
+初次默认关闭，启用后只读。打开 **允许写入**，可选 30 分钟、1 小时、本次运行或永久。永久授权随下次启动生效，关掉写入或服务可撤销。**允许性能调优**每次单独开启。页面显示本次调用与修改次数。重新运行安装程序并取消勾选 AI 助手可以移除组件。
 
 ## 排查与修复
 
@@ -28,7 +28,7 @@ args = ["--stdio"]
 
 ## 传输测试
 
-从页面复制相应提示词，在同一客户端连接内用 `test_begin` 标记起点，完成一轮后调用 `test_results`。每轮只测一对设备。
+在对话中告诉 AI 用两台电脑还是手机测试，由它在同一客户端连接内用 `test_begin` 标记起点，完成一轮后调用 `test_results`。每轮只测一对设备。
 
 | 测试 | 操作 | 核对 |
 | --- | --- | --- |
@@ -38,9 +38,25 @@ args = ["--stdio"]
 ## 网卡调优
 
 1. 用 `profile_export` 保存网卡、模式和当前参数。保持对端、方向、文件大小、距离不变，先做至少三轮基线测试。
-2. 查看 `overview` 里的 supportedOptions、lost_windows 和当前值。空闲时用 `trial_start` 提交一个参数及其基线值。可选项依网卡而定：highThroughput、coexPlan、dataPlaneAccel。
+2. 查看 `overview` 里的 supportedOptions、lost_windows 和当前值。空闲时用 `trial_start` 提交一个参数及其基线值。可选项依网卡而定：highThroughput、coexPlan、dataPlaneAccel、stationWifi6、fastUnlock。固定信道用 `channel_trial`，可选 0（自动）、6、44、149。
 3. 等 radioTrial 显示目标值且无线电恢复工作，再做相同测试。AirDrop 样本按方向记录 MiB/s；`compare_runs` 比较两组样本的中位数。事件不完整则重新采样。
-4. `trial_stop` 可提前结束。服务在 120 秒后自动恢复，下一轮间隔 120 秒。选择稳定且更快的配置，在 **网卡与高级** 中保存。
+4. `trial_stop` 可提前结束。服务在 120 秒后自动恢复，下一轮间隔 120 秒。试验期间可在 **AI 助手 → 调优配置** 保存本次调优。
+
+### 缓冲区与配置文件
+
+先用 `buffer_status` 读取活动协议的当前值、保存值、默认值和范围。每项以 1 KiB 为步长。示例：调用 `buffer_trial` 并传入 `{"protocol":"airdrop","kib":{"tcpSend":4096,"fileRead":384}}`，重新建立连接并传输同一文件，再用 `buffer_status` 查看实际套接字字节数。一次改一项方便归因。
+
+| 协议 | 可调字段 |
+| --- | --- |
+| airdrop | tcpSend、tcpReceive、httpRead、fileRead、flushThreshold、diskWrite |
+| localsend | fileRead、receiveCopy |
+| quickshare | lanChunk、bluetoothChunk、relaySend、relayReceive |
+| mta | archiveCopy、download |
+| xiaomi | download |
+| xiaomi-lyra | hashRead、fileRead |
+| huaweishare | fileRead、streamRead、streamWrite、controlRead |
+
+**导出** 生成 `.nekotune`，包括当前生效的配置（含试调项）。**导入** 核对 nekotune/1 版本、SHA-256、网卡 ID、支持项和参数范围，确认变更后保存。**还原** 恢复调优前的网卡参数和协议默认缓冲区。文件只包含调优值和适配信息。要发布面向指定网卡的新开关，见 [网卡实验包](Experiments)。
 
 ## 反馈与修复 PR
 

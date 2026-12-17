@@ -1,0 +1,15 @@
+{
+  "experiments": [
+    {
+      "id": "ax210-throughput",
+      "version": "1.0.0",
+      "author": "nekodrop",
+      "name": "AX210 · HE80 + BA",
+      "hardware": [
+        "PCI\\VEN_8086&DEV_2725"
+      ],
+      "sha256": "31e70feda1b8ef329cc2a1e1316a976a8ffc10236390381bbca8e3966e989a73",
+      "download": "https://raw.githubusercontent.com/zheznanohana/nekodrop/main/examples/ax210-throughput.nekoexp"
+    }
+  ]
+}

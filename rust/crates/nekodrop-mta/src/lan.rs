@@ -119,7 +119,7 @@ fn copy(
     limit: u64,
     mut progress: impl FnMut(u64),
 ) -> Result<()> {
-    let mut buf = vec![0u8; 128 * 1024];
+    let mut buf = vec![0u8; nekodrop_transfer::tuning::size("mta", "archiveCopy")];
     let mut done = 0;
     while done < limit {
         job.check()?;
@@ -222,7 +222,7 @@ fn download(
     if let Some(len) = field("content-length") {
         return copy(job, src, dst, check(len.parse()?)?, progress);
     }
-    let (mut buf, mut done) = (vec![0u8; 128 * 1024], 0u64);
+    let (mut buf, mut done) = (vec![0u8; nekodrop_transfer::tuning::size("mta", "download")], 0u64);
     loop {
         job.check()?;
         let n = match src.read(&mut buf) {

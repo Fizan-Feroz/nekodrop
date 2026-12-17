@@ -84,6 +84,8 @@ Starting with `v3.3.0`, nekodrop **drops the legacy C# WPF client and .NET runti
 
 Select the MCP component during setup, open the lightning bolt and copy the setup prompt into your client. Ask why a phone cannot see your PC, review the offline Wiki and transfer stages, or compare temporary radio options. Try a two-PC round trip or a phone-assisted test. Connect GitHub tools to prepare an issue or a fix PR.
 
+Tune buffers in KiB, save and restore `.nekotune` profiles, or install [adapter experiments](../wiki/Experiments.md) from the store or a local file.
+
 [Client setup, permissions and testing →](../wiki/MCP-en.md)
 
 ## Highlights

@@ -224,6 +224,7 @@ pub async fn run(opts: PluginLaunchOptions) -> Result<()> {
                let Some(v)=command else{break};
                let id=v["id"].as_str().unwrap_or_default().to_owned();
                match v["do"].as_str().unwrap_or_default(){
+            "buffers" => emit(nekodrop_transfer::tuning::command("xiaomi-lyra", &v)),
                    "quit"=>break,
                    "answer"=>if let Some(job)=jobs.get(&id){job.answer.send_if_modified(|state|{if state.is_some(){false}else{*state=Some(v["accept"]==true);true}});},
                    "cancel"=>if let Some(job)=jobs.get(&id){let _=job.cancel.send(true);},

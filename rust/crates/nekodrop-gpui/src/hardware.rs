@@ -16,6 +16,19 @@ const CHANNELS: [u64; 4] = [0, 6, 44, 149];
 mod tests {
     use super::{json, Options, CHANNELS, FLAGS};
     #[test]
+    fn pack_actions_follow_capabilities_and_hardware() {
+        let mut form=Options::default();
+        let mut frame=json!({"hardwareId":"A","supportedOptions":["highThroughput"],"pinChannel":0});
+        let values=json!({"highThroughput":true,"pinChannel":44});
+        form.stage(&frame,&values);
+        assert!(form.matches(&frame,&values));
+        assert_eq!(form.commands(&frame).unwrap(),[json!({"do":"high-throughput","on":true}),json!({"do":"pin-channel","channel":44})]);
+        frame["hardwareId"]=json!("B");
+        assert!(form.commands(&frame).is_err());
+        frame["hardwareId"]=json!("A");frame["supportedOptions"]=json!([]);
+        assert!(form.commands(&frame).is_err());
+    }
+    #[test]
     fn experimental_wire_contract() {
         let mut form = Options::default();
         let old = json!({});
@@ -89,6 +102,7 @@ pub struct Options {
     card: Option<String>,
     model: Option<String>,
     flags: [Option<bool>; 5],
+    hardware_id: Option<String>,
     channel: Option<u64>,
     pending: bool,
 }
@@ -150,6 +164,19 @@ fn choices(data: &Value, index: usize) -> Vec<(String, String)> {
         .collect()
 }
 impl Options {
+    fn matches(&self,frame:&Value,settings:&Value)->bool{
+        settings.as_object().is_some_and(|values|values.iter().all(|(key,v)|{
+            if key=="pinChannel"{return self.channel.unwrap_or_else(||channel(frame))==*v}
+            FLAGS.iter().position(|(k,_)|k==key).is_some_and(|i|self.flags[i].unwrap_or_else(||current(frame,i))==*v)
+        }))
+    }
+    fn stage(&mut self, frame:&Value, settings:&Value){
+        self.hardware_id=frame["hardwareId"].as_str().map(str::to_owned);
+        for (i,(k,_)) in FLAGS.iter().enumerate(){
+            if let Some(v)=settings[*k].as_bool(){self.flags[i]=(v!=current(frame,i)).then_some(v)}
+        }
+        if let Some(ch)=settings["pinChannel"].as_u64(){self.channel=(ch!=channel(frame)).then_some(ch)}
+    }
     fn selected(
         &self,
         state: &live::Snapshot,
@@ -186,6 +213,9 @@ impl Options {
         Some(json!({"do":"card-manual","hw":hw,"model":model}))
     }
     pub fn commands(&self, wifi: &Value) -> Result<Vec<Value>, String> {
+        if self.hardware_id.as_ref().is_some_and(|id|wifi["hardwareId"].as_str()!=Some(id.as_str())){
+            return Err(L::t("mcp.invalid"))
+        }
         let mut out = vec![];
         for (i, (key, action)) in FLAGS.iter().enumerate() {
             if let Some(value) = self.flags[i] {
@@ -475,6 +505,28 @@ impl Ui {
                 .child(row)
                 .child(at(31., y + height + 12., 490., 1.).bg(rgb(EDGE)));
             y += height + 28.;
+        }
+        for (i,(pack,feature)) in self.prefs.installed["experiments"].as_array().into_iter().flatten()
+            .filter(|p|p["hardware"].as_array().is_some_and(|a|a.iter().any(|id|id==&frame["hardwareId"])))
+            .flat_map(|p|p["features"].as_array().into_iter().flatten().map(move|f|(p,f))).enumerate(){
+            let Some(bindings)=feature["on"].as_object() else{continue};
+            let enabled=bindings.keys().all(|k|k=="pinChannel"||frame["supportedOptions"].as_array().is_some_and(|a|a.iter().any(|v|v==k)));
+            let on=options.matches(frame,&feature["on"]);
+            let action=feature[if on{"off"}else{"on"}].clone();
+            let title=feature["name"].as_str().unwrap_or_default().to_string();
+            let hint=forms::wrap_hint(cx,format!("{} · {} · {}",pack["author"].as_str().unwrap_or_default(),feature["hint"].as_str().unwrap_or_default(),bindings.keys().cloned().collect::<Vec<_>>().join(" + ")),432.);
+            let lines=wrapped_height(cx,&hint,432.,12.).max(17.)*16./17.;
+            let height=lines+24.;
+            let toggle=pages::toggle(482.,y+height/2.-10.,on,self.still);
+            let mut row=div().child(txt(31.,y+8.,438.,title,13.,INK)).child(copy(31.,y+24.,432.,lines,hint));
+            let hw=frame["hardwareId"].clone();
+            if enabled{
+                row=row.child(click(toggle,124000+i,cx,move|s,_,_|{
+                    if s.state.wifi["hardwareId"]==hw{s.prefs.hardware.stage(&s.state.wifi,&action);}
+                }))
+            }else{row=row.child(toggle).opacity(0.5)}
+            controls=controls.child(row).child(at(31.,y+height+12.,490.,1.).bg(rgb(EDGE)));
+            y+=height+28.;
         }
         let hint = forms::wrap_hint(cx, L::t("set.pinChannel.short"), 334.);
         let lines = wrapped_height(cx, &hint, 334., 12.).max(34.) * 16. / 17.;

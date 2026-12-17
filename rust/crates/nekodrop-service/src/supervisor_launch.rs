@@ -257,7 +257,7 @@ impl Supervisor {
             }
             s.rt.he = launch.awdl_he80_override.unwrap_or(cfg.high_throughput);
             s.channel = ch;
-            if s.rt.peer.is_some_and(|p| p.0 == ch) && s.config.pin_channel == 0 {
+            if s.rt.peer.is_some_and(|p| p.0 == ch) && s.effective_pin() == 0 {
                 s.config.peer_channel = ch
             }
             s.started_at = now;

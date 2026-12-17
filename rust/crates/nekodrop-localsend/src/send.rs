@@ -248,7 +248,7 @@ impl Engine {
             let mut tracker = ProgressTracker::new(total);
             let mut indices = vec![];
             let mut done = 0;
-            let mut buf = vec![0; 128 * 1024];
+            let mut buf = vec![0; nekodrop_transfer::tuning::size("localsend","fileRead")];
             for (item, token) in accepted {
                 let path = format!(
                     "upload?sessionId={session}&fileId={}&token={}",

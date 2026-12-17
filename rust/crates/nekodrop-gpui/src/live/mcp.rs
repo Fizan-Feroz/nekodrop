@@ -16,6 +16,7 @@ use tokio::{
     time::timeout,
 };
 
+mod buffers;
 type Call = (Value, oneshot::Sender<Value>);
 #[derive(Default)]
 pub(super) struct Access {
@@ -29,6 +30,7 @@ pub(super) struct Access {
     audit: std::collections::VecDeque<Value>,
     samples: std::collections::VecDeque<Value>,
     trial_requested: bool,
+    pub(super) buffers: buffers::Buffers,
 }
 #[derive(Clone, Default)]
 pub struct Status {
@@ -36,6 +38,10 @@ pub struct Status {
     pub write: bool,
     pub tune: bool,
     pub failed: bool,
+    pub saved: bool,
+    pub buffers: Value,
+    pub trial: bool,
+    pub duration: usize,
     pub calls: u64,
     pub changes: u64,
 }
@@ -81,6 +87,7 @@ impl Drop for Access {
 }
 impl Access {
     pub(super) fn restore(&mut self, d: &Desktop) {
+        self.buffers.cancel(d);
         if self.trial_requested
             && d.core.service_link().is_some_and(|l| {
                 l.is_connected() && l.try_send_command(json!({"do":"radio-trial","stop":true}))
@@ -120,7 +127,7 @@ impl Access {
         if self.samples.len() == 32 {
             self.samples.pop_front();
         }
-        self.samples.push_back(json!({"timestamp":now(),"bytes":bytes,"direction":direction,"MiB_s":speed,"trial":frame["radioTrial"]}));
+        self.samples.push_back(json!({"timestamp":now(),"bytes":bytes,"direction":direction,"MiB_s":speed,"upload_ms":field("upload_ms").and_then(|s|s.parse::<u64>().ok()),"ack_ms":field("ack_ms").and_then(|s|s.parse::<u64>().ok()),"receive_ms":field("receive_ms").and_then(|s|s.parse::<u64>().ok()),"trial":frame["radioTrial"]}));
     }
     pub(super) async fn next(&mut self) -> Option<Call> {
         match &mut self.listener {
@@ -137,7 +144,10 @@ impl Access {
             self.samples.clear();
             self.audit.clear();
             self.undo = None;
-            *state = Status::default();
+            *state = Status {
+                saved: self.buffers.saved(),
+                ..Default::default()
+            };
             return;
         }
         if self.listener.is_none() {
@@ -152,6 +162,7 @@ impl Access {
             let (tx, rx) = mpsc::channel(1);
             self.listener = Some((tokio::spawn(serve(pipe, tx)), rx));
         }
+        state.duration = 0;
         self.until = (state.enabled && write).then(|| Instant::now() + Duration::from_secs(1800));
         state.enabled = true;
         state.failed = false;
@@ -177,18 +188,31 @@ impl Access {
         d: &Desktop,
         trace: &TransferTrace,
         busy: bool,
+        events: &tokio::sync::broadcast::Receiver<Value>,
     ) {
         let (req, reply) = call;
         if reply.is_closed() {
             return;
         }
         self.expire(&mut s.mcp);
+        s.mcp.calls += 1;
+        if matches!(req["name"].as_str(), Some("buffer_status" | "buffer_trial")) {
+            let result = self.buffer_call(d, &mut s.mcp, &req, busy, reply, events.resubscribe());
+            if req["name"] == "buffer_trial" {
+                if self.audit.len() == 32 {
+                    self.audit.pop_front();
+                }
+                self.audit.push_back(json!({"unix_ms":now(),"operation":"buffer_trial","outcome":result.err().unwrap_or("requested")}));
+            }
+            return;
+        }
         let result = match self.route(&req, s, d, trace, busy) {
             Ok(result) => result,
             Err(reason) => json!({"error":reason}),
         };
         if let Some(
-            op @ ("set_speed_display" | "undo" | "trial_start" | "trial_stop" | "repair_discovery"),
+            op @ ("set_speed_display" | "undo" | "trial_start" | "channel_trial" | "trial_stop"
+            | "repair_discovery"),
         ) = req["name"].as_str()
         {
             if self.audit.len() == 32 {
@@ -204,7 +228,6 @@ impl Access {
             self.audit
                 .push_back(json!({"unix_ms":now(),"operation":op,"outcome":outcome}));
         }
-        s.mcp.calls += 1;
         let _ = reply.send(result);
     }
     fn route(
@@ -217,11 +240,15 @@ impl Access {
     ) -> Result<Value, &'static str> {
         let action = req["name"].as_str().ok_or("invalid_request")?;
         let args = &req["arguments"];
-        let write = self.until.is_some_and(|t| Instant::now() < t);
+        let write = s.mcp.write && self.until.is_none_or(|t| Instant::now() < t);
         authorize(action, s.mcp.enabled, write)?;
         let settings = d.core.settings().map_err(|_| "settings_unavailable")?;
         match action {
             "audit" => Ok(json!(self.audit)),
+            "profile_export" => Ok(nekodrop_transfer::tuning::export(
+                self.buffers.summary(),
+                &s.wifi,
+            )),
             "access" => Ok(json!({"write":write})),
             "overview" => Ok(
                 json!({"version":nekodrop_core::APP_VERSION,"online":s.online,
@@ -229,7 +256,7 @@ impl Access {
                 "device_count":s.devices.len(),"service_connected":d.core.service_link().is_some_and(|l|l.is_connected()),
                 "error_present":!s.error.is_empty(),"radio":radio(&s.wifi),
                 "show_transfer_speed":settings.show_transfer_speed,"write":write,
-                "unix_ms":now(),"lost_windows":self.dropped,"trial_allowed":s.mcp.tune,"samples":self.samples,"busy":busy,
+                "unix_ms":now(),"lost_windows":self.dropped,"buffers":self.buffers.summary(),"trial_allowed":s.mcp.tune,"samples":self.samples,"busy":busy,
                 "trace":trace.entries.iter().rev().take(32).collect::<Vec<_>>() }),
             ),
             "repair_discovery" => {
@@ -247,7 +274,7 @@ impl Access {
                     json!({"requested":"wake","verify":"Recheck radio, device_count and test transfer"}),
                 )
             }
-            "trial_start" | "trial_stop" => {
+            "trial_start" | "channel_trial" | "trial_stop" => {
                 if action == "trial_stop" {
                     self.restore(d);
                     return Ok(json!({"requested":true,"verify":"overview.radio.radioTrial"}));
@@ -265,21 +292,41 @@ impl Access {
                 if args["lost_windows"].as_u64() != Some(self.dropped) {
                     return Err("gap");
                 }
-                let key = args["key"]
-                    .as_str()
-                    .filter(|k| matches!(*k, "highThroughput" | "coexPlan" | "dataPlaneAccel"))
-                    .ok_or("invalid_key")?;
-                if !s.wifi["supportedOptions"]
-                    .as_array()
-                    .is_some_and(|v| v.iter().any(|v| v == key))
-                {
-                    return Err("unsupported");
-                }
-                let old = s.wifi[key].as_bool().ok_or("unknown_baseline")?;
-                if args["baseline"] != old {
-                    return Err("configuration_changed");
-                }
-                let cmd = json!({"do":"radio-trial","key":key,"on":!old});
+                let cmd = if action == "channel_trial" {
+                    if !matches!(args["channel"].as_u64(), Some(0 | 6 | 44 | 149))
+                        || s.wifi["pinChannel"] != args["baseline"]
+                        || !args["baseline"].is_u64()
+                        || args["channel"] == args["baseline"]
+                    {
+                        return Err("configuration_changed");
+                    }
+                    json!({"do":"radio-trial","key":"pinChannel","on":args["channel"]})
+                } else {
+                    let key = args["key"]
+                        .as_str()
+                        .filter(|k| {
+                            matches!(
+                                *k,
+                                "highThroughput"
+                                    | "coexPlan"
+                                    | "dataPlaneAccel"
+                                    | "fastUnlock"
+                                    | "stationWifi6"
+                            )
+                        })
+                        .ok_or("invalid_key")?;
+                    if !s.wifi["supportedOptions"]
+                        .as_array()
+                        .is_some_and(|v| v.iter().any(|v| v == key))
+                    {
+                        return Err("unsupported");
+                    }
+                    let old = s.wifi[key].as_bool().ok_or("unknown_baseline")?;
+                    if args["baseline"] != old {
+                        return Err("configuration_changed");
+                    }
+                    json!({"do":"radio-trial","key":key,"on":!old})
+                };
                 if !d
                     .core
                     .service_link()
@@ -334,15 +381,15 @@ fn authorize(name: &str, on: bool, write: bool) -> Result<(), &'static str> {
         return Err("disabled");
     }
     match name {
-        "overview" | "access" | "audit" => Ok(()),
-        "repair_discovery" | "set_speed_display" | "undo" | "trial_start" | "trial_stop"
+        "overview" | "access" | "audit" | "buffer_status" | "profile_export" => Ok(()),
+        "channel_trial" | "buffer_trial" | "repair_discovery" | "set_speed_display" | "undo"
+        | "trial_start" | "trial_stop"
             if write =>
         {
             Ok(())
         }
-        "repair_discovery" | "set_speed_display" | "undo" | "trial_start" | "trial_stop" => {
-            Err("read_only")
-        }
+        "channel_trial" | "buffer_trial" | "repair_discovery" | "set_speed_display" | "undo"
+        | "trial_start" | "trial_stop" => Err("read_only"),
         _ => Err("unknown_action"),
     }
 }
@@ -361,18 +408,26 @@ fn radio(raw: &Value) -> Value {
                 .is_some_and(|s| !s.is_empty())
         );
         v["supportedOptions"] = json!(
-            ["highThroughput", "dataPlaneAccel", "coexPlan"]
-                .into_iter()
-                .filter(|k| raw["supportedOptions"]
-                    .as_array()
-                    .is_some_and(|a| a.iter().any(|x| x == *k)))
-                .collect::<Vec<_>>()
+            [
+                "highThroughput",
+                "dataPlaneAccel",
+                "coexPlan",
+                "fastUnlock",
+                "stationWifi6"
+            ]
+            .into_iter()
+            .filter(|k| raw["supportedOptions"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|x| x == *k)))
+            .collect::<Vec<_>>()
         );
         let trial = &raw["radioTrial"];
         if matches!(
             trial["key"].as_str(),
-            Some("highThroughput" | "dataPlaneAccel" | "coexPlan")
+            Some("highThroughput" | "dataPlaneAccel" | "coexPlan" | "fastUnlock" | "stationWifi6")
         ) && trial["on"].is_boolean()
+            || trial["key"] == "pinChannel"
+                && matches!(trial["on"].as_u64(), Some(0 | 6 | 44 | 149))
         {
             v["radioTrial"] = json!({"key":trial["key"],"on":trial["on"]});
         }
@@ -410,6 +465,8 @@ mod tests {
         for k in [
             "set_speed_display",
             "repair_discovery",
+            "buffer_trial",
+            "channel_trial",
             "trial_start",
             "trial_stop",
             "undo",
@@ -492,6 +549,67 @@ pub(super) async fn exercise(
         false
     );
     assert_eq!(call("undo", json!({}))["isError"], false);
+    let parse = |v: Value| -> Value {
+        assert_eq!(v["isError"], false, "{v}");
+        serde_json::from_str(v["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    let params = json!({"protocol":"localsend"});
+    let patch = json!({"protocol":"localsend","kib":{"fileRead":87,"receiveCopy":43}});
+    assert_eq!(call("buffer_trial", patch.clone())["isError"], true);
+    tx.send(super::Action::McpDuration(3)).unwrap();
+    tx.send(super::Action::McpTune(true)).unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(out.lock().unwrap().mcp.duration, 3);
+    let base = parse(call("buffer_status", params.clone()));
+    assert_eq!(base["current"]["fileRead"], 128);
+    assert_eq!(
+        parse(call("buffer_trial", patch.clone()))["current"]["fileRead"],
+        87
+    );
+    assert_eq!(
+        call(
+            "buffer_trial",
+            json!({"protocol":"localsend","kib":{"fileRead":8193}})
+        )["isError"],
+        true
+    );
+    let export = parse(call("profile_export", json!({})));
+    assert!(nekodrop_transfer::tuning::validate(&export, &Value::Null));
+    assert_eq!(
+        export["profile"]["buffersKiB"]["localsend"]["receiveCopy"],
+        43
+    );
+    tx.send(super::Action::McpSave(false)).unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+        parse(call("buffer_status", params.clone()))["saved"]["fileRead"],
+        87
+    );
+    tx.send(super::Action::McpSave(true)).unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+        parse(call("buffer_status", params.clone()))["current"]["fileRead"],
+        128
+    );
+    tx.send(super::Action::McpImport(export)).unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+        parse(call("buffer_status", params.clone()))["current"]["receiveCopy"],
+        43
+    );
+    assert_eq!(
+        parse(call(
+            "buffer_trial",
+            json!({"protocol":"localsend","kib":{"fileRead":321}})
+        ))["current"]["fileRead"],
+        321
+    );
+    set(true, false).await;
+    assert_eq!(
+        parse(call("buffer_status", params.clone()))["current"]["fileRead"],
+        87
+    );
+    assert_eq!(call("buffer_trial", patch)["isError"], true);
     assert_eq!(call("test_begin", json!({"mode":"peer"}))["isError"], false);
     set(true, false).await;
     assert_eq!(call("undo", json!({}))["isError"], true);

@@ -480,7 +480,7 @@ impl Engine {
         };
         let receive = async {
             let mut temp = AsyncAtomicTempFile::new(&folder, size, hash.is_some()).await?;
-            let mut buf = vec![0; 128 * 1024];
+            let mut buf = vec![0; nekodrop_transfer::tuning::size("localsend","receiveCopy")];
             loop {
                 let n = body.read(w, &mut buf).await?;
                 if n == 0 {

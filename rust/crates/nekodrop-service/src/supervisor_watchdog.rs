@@ -116,7 +116,7 @@ impl SupervisorInner {
             age(now, self.started_at),
             age(now, self.last_data),
             self.rx_awdl > 0,
-            self.config.pin_channel,
+            self.effective_pin(),
         )
     }
     /// Looks after the card once Windows has woken; true when that queued work.
@@ -244,7 +244,7 @@ impl SupervisorInner {
             self.stop();
             return;
         }
-        if self.config.pin_channel == 0 {
+        if self.effective_pin() == 0 {
             let passive = self.traits().passive_channel_fallback
                 && self.rt.passive.is_some_and(|t| age(now, t) >= seconds(30))
                 && self.channel > 14
@@ -348,7 +348,7 @@ impl Supervisor {
                 }
                 if let Some(ch @ (44 | 149)) = v["channel"].as_i64() {
                     let ch = ch as i32;
-                    if s.config.pin_channel == 0 && !s.rt.avoid5 {
+                    if s.effective_pin() == 0 && !s.rt.avoid5 {
                         if s.rt.peer.is_none_or(|p| p.0 != ch) {
                             s.rt.peer = Some((ch, now))
                         }
@@ -494,7 +494,7 @@ impl Supervisor {
                                 let next = AwdlChannelPolicy::tx_stall_channel(
                                     ch,
                                     s.config.start_channel,
-                                    s.config.pin_channel,
+                                    s.effective_pin(),
                                     again,
                                 );
                                 if next > 0 {

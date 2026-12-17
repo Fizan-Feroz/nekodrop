@@ -2,6 +2,7 @@
 
 - [首页](Home)
 - [AI 助手 · MCP](MCP)
+- [网卡实验包 · Adapter experiments](Experiments)
 - [支持的网卡](Supported-Cards)
 - [安装](Installation)
 - [收发文件](Sending-and-Receiving)

@@ -170,7 +170,11 @@ async fn run_async(raw_args: Vec<String>) -> Result<(), Box<dyn std::error::Erro
         if line.trim() == "quit" {
             break;
         }
-        if let Ok(msg) = serde_json::from_str(&line) {
+        if let Ok(msg) = serde_json::from_str::<Value>(&line) {
+            if msg["do"]=="buffers"{
+                ctx.send_json(&nekodrop_transfer::tuning::command("localsend",&msg))?;
+                continue;
+            }
             if !dispatch_message(&mut plugin, &ctx, &msg) {
                 break;
             }

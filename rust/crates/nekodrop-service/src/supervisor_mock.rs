@@ -318,6 +318,44 @@ fn awdl_ipv6_is_mended_once() {
     assert_eq!(count("repair-ipv6"), 1);
 }
 #[cfg_attr(test, test)]
+fn imported_radio_profile() {
+    let (s,h,t)=setup(ServiceConfig::default(),ChipKind::Iwx);
+    boot(&s,&h,t);
+    h.line("ready on channel 6");
+    s.tick(t+sec(2));
+    let initial=s.snapshot();
+    let on=!initial["highThroughput"].as_bool().unwrap();
+    let mut req=json!({"do":"radio-profile","card":"wrong","options":{"highThroughput":on,"pinChannel":44}});
+    s.dispatch(17,&req,t+sec(3));
+    assert_eq!(s.snapshot()["radioSaved"],false);
+    req["card"]=initial["hardwareId"].clone();
+    req["options"]["pinChannel"]=json!(36);
+    s.dispatch(17,&req,t+sec(3));
+    assert_eq!(s.snapshot()["radioSaved"],false);
+    req["options"]["pinChannel"]=json!(44);
+    s.dispatch(17,&req,t+sec(3));
+    assert_eq!(s.snapshot()["highThroughput"],on);
+    assert_eq!(s.snapshot()["pinChannel"],44);
+    s.dispatch(17,&json!({"do":"radio-profile","reset":true}),t+sec(4));
+    for k in ["pinChannel","highThroughput","radioSaved"]{assert_eq!(s.snapshot()[k],initial[k]);}
+}
+#[cfg_attr(test, test)]
+fn mcp_channel_trial() {
+    let (s,h,t)=setup(ServiceConfig::default(),ChipKind::Iwx);
+    boot(&s,&h,t);
+    h.line("ready on channel 6");
+    s.tick(t+sec(2));
+    for ch in [36,149]{
+        s.dispatch(17,&json!({"do":"radio-trial","key":"pinChannel","on":ch}),t+sec(3));
+        assert_eq!(s.lock().effective_pin(),if ch==149{149}else{0});
+    }
+    assert_eq!(s.snapshot()["pinChannel"],0);
+    assert_eq!(s.snapshot()["radioTrial"]["on"],149);
+    assert_eq!(s.lock().launch_config().pin_channel,149);
+    s.on_client_disconnect(17);
+    assert_eq!(s.lock().effective_pin(),0);
+}
+#[cfg_attr(test, test)]
 fn mcp_radio_trial() {
     for disconnect in [true, false] {
         let (s, h, t) = setup(ServiceConfig::default(), ChipKind::Iwx);
@@ -796,7 +834,7 @@ fn control_contract() {
     assert_eq!(reply[0], json!({"event":"card-manual","error":""}));
     assert_eq!(s.snapshot()["manualModel"], "mt7922");
     let snapshot = s.snapshot();
-    let expected="event radio mode modeChanging stationRetained effectiveMode channel country fastUnlock coexPlan pinChannel highThroughput dataPlaneAccel stationWifi6 radioTrial supportedOptions keepWindowsMac quickReleaseOnDemand idleSeconds card manualCard manualModel wifi stationTapId detail deaf ssid scanning wifiError concurrentFallback networks known";
+    let expected="event radio mode modeChanging stationRetained effectiveMode channel country fastUnlock coexPlan pinChannel highThroughput dataPlaneAccel stationWifi6 radioSaved radioTrial supportedOptions keepWindowsMac quickReleaseOnDemand idleSeconds card hardwareId manualCard manualModel wifi stationTapId detail deaf ssid scanning wifiError concurrentFallback networks known";
     assert_eq!(
         snapshot.as_object().unwrap().len(),
         expected.split_whitespace().count()

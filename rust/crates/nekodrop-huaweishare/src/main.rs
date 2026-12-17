@@ -232,6 +232,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(cmd)=cmd else{break};
             let id=cmd["id"].as_str().unwrap_or_default();
             match cmd["do"].as_str().unwrap_or_default(){
+            "buffers" => emit("buffer-status",nekodrop_huaweishare::tuning::command("huaweishare", &cmd)),
                 "config"=>{visible=cmd["values"]["discoverable"]==true;timer.reset_immediately();}
                 "look"=>{
                     looking=cmd["on"]==true;

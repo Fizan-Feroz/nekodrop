@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#[allow(dead_code)]
+#[path = "../../nekodrop-transfer/src/tuning.rs"]
+pub mod tuning;
 pub mod dfile;
 pub mod discovery;
 pub mod files;

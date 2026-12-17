@@ -402,6 +402,7 @@ async fn run_async(raw_args: Vec<String>) -> ExitCode {
         let action = cmd.get("do").and_then(|v| v.as_str()).unwrap_or("");
         match action {
             "quit" => break,
+            "buffers" => events.say("buffer-status", nekodrop_transfer::tuning::command("airdrop", &Value::Object(cmd))),
             "look" => {
                 let on = cmd.get("on").and_then(|v| v.as_bool()).unwrap_or(false);
                 looking.lock().await.look(on).await;

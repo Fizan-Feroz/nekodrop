@@ -206,7 +206,7 @@ impl StoreCatalog {
         };
         let has_plugins = obj.get("plugins").is_some_and(Value::is_array);
         let has_themes = obj.get("themes").is_some_and(Value::is_array);
-        if !has_plugins && !has_themes {
+        if !has_plugins && !has_themes && !obj.get("experiments").is_some_and(Value::is_array) {
             return Err(StoreCatalogError::Format(
                 "index.json has no plugins list".into(),
             ));
@@ -493,12 +493,36 @@ impl StoreCatalog {
         Self::load_with_base(sources, "https://raw.githubusercontent.com/", "https://api.github.com/").await
     }
 
+    pub fn experiment_entries(text:&str,source:&str,out:&mut Vec<Value>){
+        let Ok(index)=serde_json::from_str::<Value>(text) else{return};
+        for v in index["experiments"].as_array().into_iter().flatten().take(128){
+            if out.len()>=128 {break}
+            if !["name","id","version","author"].iter().all(|k|v[*k].as_str().is_some_and(|s|!s.is_empty()&&s.len()<=128&&!s.chars().any(char::is_control)))
+                || !v["hardware"].as_array().is_some_and(|a|!a.is_empty()&&a.len()<=64&&a.iter().all(|v|v.as_str().is_some_and(|s|s.len()<=32)))
+                || !v["sha256"].as_str().is_some_and(Self::is_valid_sha256)
+                || !v["download"].as_str().is_some_and(is_https_url)
+                || out.iter().any(|e|e["id"]==v["id"]){continue}
+            let mut entry=v.clone();
+            entry["source"]=Value::String(source.to_owned());
+            out.push(entry);
+        }
+    }
+    pub async fn download_experiment(v:&Value)->Option<Vec<u8>>{
+        let url=v["download"].as_str()?;
+        if !is_https_url(url){return None}
+        let http=updater::build_http_client(Duration::from_secs(20),"nekodrop-store").ok()?;
+        let data=fetch_bounded_bytes(&http,url,true,32768).await?;
+        Self::verify_bytes_sha256(&data,v["sha256"].as_str()?).then_some(data)
+    }
     /// Testable variant of [`Self::load`] allowing custom base URLs.
     pub async fn load_with_base(
         sources: &[String],
         raw_base: &str,
         api_base: &str,
     ) -> (Vec<StoreEntry>, Vec<ThemeEntry>, Vec<String>) {
+        Self::load_collect(sources,raw_base,api_base,&mut vec![]).await
+    }
+    pub async fn load_collect(sources:&[String],raw_base:&str,api_base:&str,experiments:&mut Vec<Value>)->(Vec<StoreEntry>,Vec<ThemeEntry>,Vec<String>){
         let mut seen_repos = HashSet::new();
         let mut repos = Vec::new();
         for s in sources {
@@ -534,6 +558,7 @@ impl StoreCatalog {
                     problems.push(L::t("store.online.badSignature"));
                 } else {
                     let text = String::from_utf8_lossy(&idx);
+                    Self::experiment_entries(&text, Self::OFFICIAL,experiments);
                     match Self::parse_index(&text, Self::OFFICIAL, true, &mut problems) {
                         Ok(parsed) => entries.extend(parsed),
                         Err(e) => problems.push(e.to_string()),
@@ -550,6 +575,7 @@ impl StoreCatalog {
             let catalog_url = format!("{raw_prefix}/{repo}/HEAD/index.json");
             if let Some(catalog) = fetch_small_bytes(&http, &catalog_url, true).await {
                 let text = String::from_utf8_lossy(&catalog);
+                Self::experiment_entries(&text,&repo,experiments);
                 match Self::parse_index(&text, &repo, false, &mut problems) {
                     Ok(parsed) => {
                         for e in parsed {

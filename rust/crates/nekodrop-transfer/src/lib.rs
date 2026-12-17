@@ -8,6 +8,7 @@ pub mod paths;
 pub mod progress;
 pub mod store;
 pub mod time;
+pub mod tuning;
 
 #[cfg(test)]
 mod tests;

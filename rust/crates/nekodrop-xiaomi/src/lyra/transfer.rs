@@ -55,7 +55,7 @@ async fn describe(p: &Path) -> Result<WireFileInfo> {
         .and_then(|s| s.to_str())
         .ok_or("invalid name")?;
     let mut f = File::open(p).await?;
-    let mut buf = vec![0; 256 * 1024];
+    let mut buf = vec![0; nekodrop_transfer::tuning::size("xiaomi-lyra", "hashRead")];
     let mut hash = Sha256::new();
     loop {
         let n = f.read(&mut buf).await?;
@@ -139,7 +139,7 @@ impl Job {
                 "invalid stream begin",
             )?;
             let mut file = File::open(p).await?;
-            let mut buf = vec![0; 65536];
+            let mut buf = vec![0; nekodrop_transfer::tuning::size("xiaomi-lyra", "fileRead")];
             let mut offset = 0;
             let mut lane = 0;
             let mut digest = Sha256::new();

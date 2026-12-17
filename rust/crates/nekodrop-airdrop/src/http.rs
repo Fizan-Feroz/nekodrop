@@ -9,7 +9,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 pub const MAX_HEAD_BYTES: usize = 64 * 1024;
 pub const MAX_CHUNK_LINE_BYTES: usize = 128;
 pub const MAX_TRAILER_BYTES: usize = 8 * 1024;
-const READ_CHUNK: usize = 256 * 1024;
+
 
 #[derive(Debug, Clone)]
 pub struct Head {
@@ -68,6 +68,7 @@ pub fn framing(head: &Head, limit: u64) -> Result<Framing, BodyError> {
 }
 
 pub struct Conn<S> {
+    read_chunk: usize,
     pub io: S,
     buf: Vec<u8>,
     pos: usize,
@@ -77,7 +78,8 @@ pub struct Conn<S> {
 
 impl<S: AsyncRead + AsyncWrite + Unpin> Conn<S> {
     pub fn new(io: S) -> Self {
-        Conn { io, buf: Vec::with_capacity(READ_CHUNK), pos: 0, end: 0, eof: false }
+        let read_chunk=nekodrop_transfer::tuning::size("airdrop","httpRead");
+        Conn { io, read_chunk, buf: Vec::with_capacity(read_chunk), pos: 0, end: 0, eof: false }
     }
 
     pub fn buffered(&self) -> &[u8] {
@@ -102,7 +104,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Conn<S> {
             self.pos = 0;
         }
         if self.end == self.buf.len() {
-            self.buf.resize(self.end + READ_CHUNK, 0);
+            self.buf.resize(self.end + self.read_chunk, 0);
         }
         let n = self.io.read(&mut self.buf[self.end..]).await?;
         self.end += n;

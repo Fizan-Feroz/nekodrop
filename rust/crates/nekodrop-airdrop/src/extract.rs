@@ -137,6 +137,7 @@ pub struct Extractor {
 type AppleDoubleDates = (Option<f64>, Option<f64>, Option<f64>);
 
 struct State {
+    write_capacity:usize,
     dest: PathBuf,
     limit: u64,
     output: u64,
@@ -168,6 +169,7 @@ impl Extractor {
             dest: dest.to_path_buf(),
             format,
             state: State {
+                write_capacity:nekodrop_transfer::tuning::size("airdrop","diskWrite"),
                 dest: dest.to_path_buf(),
                 limit: byte_limit,
                 output: 0,
@@ -322,7 +324,7 @@ impl cpio::Sink for State {
         let index = self.written.len();
         self.written.push(Stored { name, live_photo: live, mtime: None, ctime: None, atime: None });
         self.current = Current::File {
-            out: BufWriter::with_capacity(1 << 20, file),
+            out: BufWriter::with_capacity(self.write_capacity, file),
             path,
             key: (parent, leaf),
             index,

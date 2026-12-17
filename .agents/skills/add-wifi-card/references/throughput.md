@@ -37,3 +37,7 @@ Apply what matches the evidence, in about this order:
 ## Record
 
 Put before/after numbers, the radio lines that justify the change and the conditions in the pull request and in the card's row of the compatibility tables. Keep a change that helps one card scoped to that card or family; re-run another card of the same backend before widening it.
+
+## Desktop MCP trials
+
+Call overview and ask whether the user has two PCs or a phone. Read buffer_status for the active protocol, save profile_export and run test_begin (peer or phone) followed by test_results. Check both endpoints. Compare like-for-like runs, changing one supported option with trial_start, channel_trial or buffer_trial. Verify worker readback and radio readiness. End with trial_stop or let the user save from the assistant page. For a reusable switch consult the Experiments wiki resource and target the exact hardware ID.

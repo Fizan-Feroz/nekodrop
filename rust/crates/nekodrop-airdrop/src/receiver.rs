@@ -212,8 +212,12 @@ fn save_preview_icon(ask: &plist::Dictionary, key: &str) -> String {
 pub fn tune_socket(sock: &TcpStream) {
     let _ = sock.set_nodelay(true);
     let r = SockRef::from(sock);
-    let _ = r.set_recv_buffer_size(4 * 1024 * 1024);
-    let _ = r.set_send_buffer_size(4 * 1024 * 1024);
+    use nekodrop_transfer::tuning;
+    let _ = r.set_recv_buffer_size(tuning::size("airdrop","tcpReceive"));
+    let _ = r.set_send_buffer_size(tuning::size("airdrop","tcpSend"));
+    if let (Ok(tx),Ok(rx))=(r.send_buffer_size(),r.recv_buffer_size()){
+        tuning::socket_observed(tx,rx);
+    }
 }
 
 fn is_port_blocked(e: &io::Error) -> bool {

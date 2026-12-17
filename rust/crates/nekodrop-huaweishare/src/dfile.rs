@@ -205,7 +205,7 @@ impl Sender {
     pub async fn open(stream: TcpStream, key: Key) -> io::Result<Self> {
         stream.set_nodelay(true)?;
         let (reader, mut writer) = stream.into_split();
-        let mut reader = BufReader::with_capacity(65536, reader);
+        let mut reader = BufReader::with_capacity(crate::tuning::size("huaweishare", "streamRead"), reader);
         wire::write(&mut writer, &settings()).await?;
         let answer = timeout(Duration::from_secs(4), read(&mut reader))
             .await
@@ -226,7 +226,7 @@ impl Sender {
             }
         });
         Ok(Self {
-            out: BufWriter::with_capacity(65536, writer),
+            out: BufWriter::with_capacity(crate::tuning::size("huaweishare", "streamWrite"), writer),
             controls,
             key,
         })
@@ -306,7 +306,7 @@ impl Sender {
         progress: &mut impl FnMut(u64),
     ) -> io::Result<()> {
         let mut source =
-            BufReader::with_capacity(1 << 20, tokio::fs::File::open(&file.path).await?);
+            BufReader::with_capacity(crate::tuning::size("huaweishare", "fileRead"), tokio::fs::File::open(&file.path).await?);
         let mut body = vec![0; CHUNK];
         let mut left = file.size;
         for sequence in 0u32.. {

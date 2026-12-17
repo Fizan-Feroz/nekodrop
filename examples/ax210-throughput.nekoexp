@@ -1,0 +1,25 @@
+{
+  "schema": "nekoexp/1",
+  "id": "ax210-throughput",
+  "version": "1.0.0",
+  "author": "nekodrop",
+  "name": "AX210 · HE80 + BA",
+  "hardware": [
+    "PCI\\VEN_8086&DEV_2725"
+  ],
+  "features": [
+    {
+      "id": "he80-ba",
+      "name": "HE80 + BA",
+      "hint": "AX210 · highThroughput + dataPlaneAccel",
+      "on": {
+        "highThroughput": true,
+        "dataPlaneAccel": true
+      },
+      "off": {
+        "highThroughput": false,
+        "dataPlaneAccel": false
+      }
+    }
+  ]
+}

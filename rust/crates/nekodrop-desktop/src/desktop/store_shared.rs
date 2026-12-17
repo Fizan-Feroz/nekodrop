@@ -14,6 +14,7 @@ use std::{collections::BTreeMap, path::Path};
 pub(super) struct Catalog {
     packages: Vec<StoreEntry>,
     pub themes: Vec<ThemeEntry>,
+    pub experiments: Vec<Value>,
     #[allow(dead_code)] // Used by the webview update controller only.
     pub(super) release: Option<updater::Release>,
 }
@@ -171,7 +172,9 @@ impl Desktop {
             "fetch_store_catalog" => {
                 let sources: Vec<String> =
                     serde_json::from_value(a["sources"].clone()).map_err(err)?;
-                let (entries, themes, errors) = StoreCatalog::load(&sources).await;
+                let mut experiments=Vec::new();
+                StoreCatalog::experiment_entries(include_str!("../../../../../examples/experiment-index.json"),"nekodrop",&mut experiments);
+                let (entries, themes, errors) = StoreCatalog::load_collect(&sources,"https://raw.githubusercontent.com/","https://api.github.com/",&mut experiments).await;
                 let installed = self.core.plugins(None);
                 let host=PluginHost::load(&self.core.paths().plugins);
                 let mut updates=Vec::new();
@@ -211,12 +214,13 @@ impl Desktop {
                 let mut cache = self.catalog.lock().unwrap();
                 cache.packages = entries;
                 cache.themes = themes;
+                cache.experiments=experiments.clone();
                 let errors = errors
                     .into_iter()
                     .enumerate()
                     .map(|(i, msg)| (i.to_string(), msg))
                     .collect::<BTreeMap<_, _>>();
-                Ok(json!({"plugins":plugins,"themes":theme_list,"errors":errors}))
+                Ok(json!({"plugins":plugins,"themes":theme_list,"experiments":experiments,"errors":errors}))
             }
             "install_store_plugin"
             | "update_all_plugins"

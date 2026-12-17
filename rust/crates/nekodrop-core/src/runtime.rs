@@ -330,6 +330,15 @@ impl CoreRuntime {
             return Ok(json!({"requested":true}));
         }
         let engine = hosts.protocols.get(name).ok_or("protocol is not active")?;
+        if method == "protocol.buffers" && nekodrop_transfer::tuning::PROTOCOLS.contains(&name) {
+            let mut cmd=json!({"do":"buffers","request":params["request"]});
+            if let Some(values)=params.get("values"){
+                if !nekodrop_transfer::tuning::valid(name,values){return Err("invalid buffer values".into());}
+                cmd["values"]=values.clone();
+            }
+            engine.submit(&cmd)?;
+            return Ok(json!({"queued":true}));
+        }
         if method == "quickshare.proxy" && name == "quickshare" {
             let port = params["port"]
                 .as_u64()

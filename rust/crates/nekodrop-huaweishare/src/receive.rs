@@ -388,7 +388,7 @@ async fn read_file_channel(
     tx: &mpsc::Sender<Input>,
 ) -> io::Result<()> {
     let (reader, writer) = connection(listener, phone).await?.into_split();
-    let mut reader = BufReader::with_capacity(65536, reader);
+    let mut reader = BufReader::with_capacity(crate::tuning::size("huaweishare", "controlRead"), reader);
     let mut sent = tx.send(Input::FileOpen(writer)).await;
     while sent.is_ok() {
         let frame = dfile::read(&mut reader).await?;
