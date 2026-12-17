@@ -1,6 +1,6 @@
 # 网卡实验包 · nekoexp/1
 
-[下载 AX210 样例](https://raw.githubusercontent.com/zheznanohana/nekodrop/main/examples/ax210-throughput.nekoexp) · [JSON Schema](https://github.com/zheznanohana/nekodrop/blob/main/examples/nekoexp.schema.json) · [商店索引样例](https://github.com/zheznanohana/nekodrop/blob/main/examples/experiment-index.json)
+[JSON Schema](https://github.com/zheznanohana/nekodrop/blob/main/examples/nekoexp.schema.json)
 
 ## 使用
 
@@ -11,46 +11,7 @@
 
 ## 写一个功能
 
-UTF-8 JSON，单文件，最大 32 KiB。以下样例为 AX210 添加两个开关。第一个开关打开时同时启用高吞吐和多连接加速，关闭时同时禁用。第二个开关在 384 和 512 KiB 之间切换 AirDrop 文件读取块。
-
-```json
-{
-  "schema": "nekoexp/1",
-  "id": "ax210-throughput",
-  "version": "1.0.0",
-  "author": "nekodrop",
-  "name": "AX210 · HE80 + BA",
-  "hardware": [
-    "PCI\\VEN_8086&DEV_2725"
-  ],
-  "features": [
-    {
-      "id": "he80-ba",
-      "name": "HE80 + BA",
-      "hint": "Intel AX210",
-      "on": {
-        "highThroughput": true,
-        "dataPlaneAccel": true
-      },
-      "off": {
-        "highThroughput": false,
-        "dataPlaneAccel": false
-      }
-    },
-    {
-      "id": "io-384",
-      "name": "AirDrop 384 KiB",
-      "hint": "Intel AX210",
-      "on": {
-        "airdrop.fileRead": 384
-      },
-      "off": {
-        "airdrop.fileRead": 512
-      }
-    }
-  ]
-}
-```
+使用 UTF-8 JSON，单文件最大 32 KiB。按下面的字段描述适用硬件和功能。每个功能的开关动作放在 `on` 和 `off` 对象中。
 
 | 字段 | 规则 |
 | --- | --- |
@@ -72,23 +33,13 @@ UTF-8 JSON，单文件，最大 32 KiB。以下样例为 AX210 添加两个开�
 
 ### 绑定传输参数
 
-允许在 on/off 中使用 \`协议.参数\` 键，参数名见 [传输参数表](MCP)。缓冲区单位为 KiB，Lyra 并行通道为整数。保存后用于下一次传输。例如：
-
-\`\`\`json
-{
-  "id": "io-384",
-  "name": "AirDrop 384 KiB",
-  "hint": "比较发送端读取块大小",
-  "on": { "airdrop.fileRead": 384 },
-  "off": { "airdrop.fileRead": 512 }
-}
-\`\`\`
+在 `on` 和 `off` 中使用 `协议.参数` 键，参数名见 [传输参数表](MCP)。缓冲区单位为 KiB，Lyra 并行通道为整数。保存后用于下一次传输。
 
 ## 发布
 
 **官方商店**：把文件放在 [nekodrop-store](https://github.com/zheznanohana/nekodrop-store) 的 `experiments/<id>/<id>.nekoexp`，提交 PR。合并后自动生成带 SHA-256 的签名目录。
 
-**自己的商店源**：把文件上传到自己的 GitHub Release。在仓库根目录的 `index.json` 添加 `experiments` 数组，每项复制包的 id、name、author、version、hardware，再写入 HTTPS download 和原始文件的 sha256。用 `(Get-FileHash .\ax210-throughput.nekoexp -Algorithm SHA256).Hash.ToLowerInvariant()` 获取校验值。用户在商店添加你的 `owner/repo`，刷新后即可安装。官方目录经过现有签名校验，下载后校验文件散列和包信息。
+**自己的商店源**：把文件上传到自己的 GitHub Release。在仓库根目录的 `index.json` 添加 `experiments` 数组，每项复制包的 id、name、author、version、hardware，再写入 HTTPS download 和原始文件的 sha256。用 `(Get-FileHash .\<id>.nekoexp -Algorithm SHA256).Hash.ToLowerInvariant()` 获取校验值。用户在商店添加你的 `owner/repo`，刷新后即可安装。官方目录经过现有签名校验，下载后校验文件散列和包信息。
 
 ## 增加底层能力
 

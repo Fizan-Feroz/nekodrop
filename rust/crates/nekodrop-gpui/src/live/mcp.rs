@@ -509,8 +509,10 @@ pub(super) async fn exercise(
         tx.send(super::Action::Request(name, args, send)).unwrap();
         recv.await.unwrap()
     };
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../examples/ax210-throughput.nekoexp");
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("test-only.nekoexp");
+    let pack = super::experiments::test_pack();
+    std::fs::write(&path, serde_json::to_vec(&pack).unwrap()).unwrap();
     native("experiment_file", json!({"path":path}))
         .await
         .unwrap();
@@ -520,8 +522,8 @@ pub(super) async fn exercise(
             .is_err()
     );
     let installed = native("installed", json!({})).await.unwrap();
-    assert_eq!(installed["experiments"][0]["id"], "ax210-throughput");
-    native("experiment_remove", json!({"id":"ax210-throughput"}))
+    assert_eq!(installed["experiments"][0], pack);
+    native("experiment_remove", json!({"id":pack["id"]}))
         .await
         .unwrap();
     assert_eq!(

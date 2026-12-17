@@ -36,7 +36,7 @@ Save `profile_export`. Measure three or more baseline runs. Hold direction, devi
 
 Use `buffer_status` with a running protocol (airdrop, localsend, quickshare, mta, xiaomi, xiaomi-lyra or huaweishare) for current values, units, defaults and limits. Lyra sendLanes (1–32) and receiveLanes (1–8) are counts. Pass a 1 KiB precision patch to `buffer_trial`, for example `{"protocol":"airdrop","values":{"fileRead":384}}`. Start a new transfer and check the socket readback. The assistant page exports, imports and restores tuning profiles. Import checks the nekotune/1 format, SHA-256, hardware ID, supported options and bounds.
 
-Install adapter experiments from the store or open a local `.nekoexp` file. Matching switches appear under Card & advanced → Experimental. Toggle a feature, review the linked settings and save. [Package structure and sample](Experiments).
+Install adapter experiments from the store or open a local `.nekoexp` file. Matching switches appear under Card & advanced → Experimental. Toggle a feature, review the linked settings and save. [Package structure](Experiments).
 
 ## Issues and PRs
 

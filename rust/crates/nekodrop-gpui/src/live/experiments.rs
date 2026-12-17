@@ -154,12 +154,21 @@ impl Desktop {
     }
 }
 #[cfg(test)]
+pub(super) fn test_pack() -> Value {
+    json!({
+        "schema": "nekoexp/1", "id": "test-only", "version": "1.0.0",
+        "name": "Fixture", "author": "Test", "hardware": [r"USB\VID_FFFF&PID_FFFF"],
+        "features": [{
+            "id": "test", "name": "Test", "hint": "Test",
+            "on": {"pinChannel": 6}, "off": {"pinChannel": 0}
+        }]
+    })
+}
+
+#[cfg(test)]
 #[test]
 fn package_contract() {
-    let pkg: Value = serde_json::from_str(include_str!(
-        "../../../../../examples/ax210-throughput.nekoexp"
-    ))
-    .unwrap();
+    let pkg = test_pack();
     assert!(valid(&pkg));
     let mut perf = pkg.clone();
     perf["features"][0]["on"] = json!({"airdrop.fileRead":384,"xiaomi-lyra.receiveLanes":4});
@@ -167,21 +176,25 @@ fn package_contract() {
     assert!(valid(&perf));
     perf["features"][0]["on"]["xiaomi-lyra.receiveLanes"] = json!(9);
     assert!(!valid(&perf));
+    let data = serde_json::to_vec(&pkg).unwrap();
+    let mut entry = pkg.clone();
+    entry.as_object_mut().unwrap().remove("features");
+    entry["download"] = json!("https://example.invalid/test-only.nekoexp");
+    entry["sha256"] = json!(nekodrop_contracts::service_protocol::sha256_hex(&data));
     let mut entries = Vec::new();
     StoreCatalog::experiment_entries(
-        include_str!("../../../../../examples/experiment-index.json"),
+        &json!({"experiments": [entry]}).to_string(),
         "test",
         &mut entries,
     );
     assert_eq!(entries.len(), 1);
-    assert!(StoreCatalog::verify_bytes_sha256(
-        include_bytes!("../../../../../examples/ax210-throughput.nekoexp"),
-        entries[0]["sha256"].as_str().unwrap()
-    ));
+    let hash = entries[0]["sha256"].as_str().unwrap();
+    assert!(StoreCatalog::verify_bytes_sha256(&data, hash));
+    assert!(!StoreCatalog::verify_bytes_sha256(b"modified", hash));
     for (path, v) in [
         ("/hardware/0", json!("*")),
         ("/features/0/on", json!({"run":"cmd"})),
-        ("/features/0/on/dataPlaneAccel", json!("true")),
+        ("/features/0/on/pinChannel", json!("true")),
         ("/features/0/off", json!({})),
         ("/schema", json!("nekoexp/2")),
     ] {
