@@ -8,7 +8,7 @@
 
 ## 连接
 
-1. 安装时勾选 **AI 助手 (MCP)**。打开 nekodrop，选左侧闪电图标，开启 **启用 MCP 服务**。
+1. AI 助手默认不安装。安装时勾选 **AI 助手 (MCP)**。打开 nekodrop，选左侧闪电图标，开启 **启用 MCP 服务**。
 2. 选 **配置提示词 → 复制**，粘贴给 Codex、Claude Code 等支持本地 MCP 的客户端。手动配置时用 **MCP 配置 → 复制**，将 nekodrop 这一项合并到已有服务器列表。
 3. 让客户端调用 `overview`，核对版本、服务状态和可见设备数量。若客户端尚未刷新服务器列表，重启该客户端。
 
@@ -27,6 +27,12 @@ args = ["--stdio"]
 - `diagnose` 汇总协议、服务、无线电和匿名传输阶段。用 `wiki_search` 查找中英文小节，通过 `nekodrop://wiki/页面名` 阅读对应的随版本发布的离线文档。
 - `repair_discovery` 让系统服务重试唤醒无线电；再看 `overview`，检查发现和收发。用 `set_speed_display` 开关传输速度显示，`undo` 恢复上一次显示设置。
 - `workflow` 或 MCP Prompts 提供 `fix-nekodrop`、`add-wifi-card`、`wifi-card-adapter`、`throughput`、`field-testing` 和 `report-regression`。在源码目录中，支持委派的客户端可把网卡适配交给同名 Agent。
+
+## 查询日志与收发历史
+
+- “上周五最后一次发送失败是什么时候？”用 `history_query` 查询本机历史，可按日期（YYYY-MM-DD）、方向（sent / received）和结果（done / failed / cancelled / declined）筛选。返回时间、方向、字节数、类型和错误分类。
+- “刚才是证书问题还是超时？”用 `log_query` 查询本次启用 MCP 后的服务和协议诊断，按 source、category、since_ms 筛选。最近 256 条分类记录，关闭 MCP 清空。
+- 每次默认返回 20 条，limit 最大 50，按 next_offset 继续。用 `overview` 的 trace 核对传输阶段，`audit` 查看 AI 修改记录。
 
 ## 传输测试
 

@@ -181,6 +181,19 @@ fn tools() -> Value {
     let protocol = json!({"type":"string","enum":["airdrop", "localsend", "quickshare", "mta", "xiaomi", "xiaomi-lyra", "huaweishare"]});
     add("buffer_status","Read negotiated limits and actual active worker settings (KiB or lane count); socketBytes is the last AirDrop TCP readback.",json!({"protocol":protocol}),false);
     add("buffer_trial","Patch one or more bounded values (KiB or Lyra lane counts) for 120 s. Call buffer_status before and after. New connections/files use the values. Save in the native page.",json!({"protocol":protocol,"values":{"type":"object","minProperties":1,"additionalProperties":{"type":"integer","minimum":1,"maximum":8192}}}),true);
+    drop(add);
+    let mut query = |name: &str, description: &str, mut properties: Value| {
+        properties["limit"] = json!({"type":"integer","minimum":1,"maximum":50,"default":20});
+        properties["offset"] = json!({"type":"integer","minimum":0,"maximum":512,"default":0});
+        list.push(
+            json!({"name":name,"description":description,"annotations":{"readOnlyHint":true},
+            "inputSchema":{"type":"object","properties":properties,"additionalProperties":false}}),
+        );
+    };
+    query("history_query","Search persisted transfers, newest first. Date YYYY-MM-DD as stored. Returns time, bytes, status and error category.",
+        json!({"date":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"direction":{"enum":["sent","received","all"]},"status":{"enum":["done","failed","cancelled","declined","all"]}}));
+    query("log_query","Classified service and protocol diagnostics since MCP activation, newest first. Use overview.trace for transfer stages.",
+        json!({"since_ms":{"type":"integer","minimum":0},"source":{"enum":["all","service","airdrop","localsend","mta","xiaomi","xiaomi-lyra","huaweishare","quickshare"]},"category":{"enum":["all","certificate","timeout","peer_changed","permission","storage","connection","radio","authentication","failure","warning","stopped","start_failed"]}}));
     json!({"tools":list})
 }
 fn search(q: &str) -> Vec<Value> {
@@ -251,10 +264,10 @@ fn invoke(p: &Value) -> Result<Value, &'static str> {
         .find(|t| t["name"] == name)
         .ok_or("Unknown tool")?;
     let keys = tool["inputSchema"]["properties"].as_object().unwrap();
-    if !args
-        .as_object()
-        .is_some_and(|a| a.len() == keys.len() && keys.keys().all(|key| a.contains_key(key)))
-    {
+    if !args.as_object().is_some_and(|a| {
+        (matches!(name, "log_query" | "history_query") || a.len() == keys.len())
+            && a.keys().all(|key| keys.contains_key(key))
+    }) {
         return Err("Invalid arguments");
     }
     match name {
@@ -275,7 +288,14 @@ fn invoke(p: &Value) -> Result<Value, &'static str> {
             host("access", &empty)?;
             bench::compare(args)
         }
-        "diagnose" => Ok(diagnose(host("overview", args)?)),
+        "diagnose" => {
+            let mut result = diagnose(host("overview", args)?);
+            result["recent_diagnostics"] =
+                host("log_query", &json!({"limit":6}))?["entries"].clone();
+            result["recent_failures"] =
+                host("history_query", &json!({"status":"failed","limit":5}))?["entries"].clone();
+            Ok(result)
+        }
         "wiki_search" => {
             host("access", &empty)?;
             let q = args["query"]

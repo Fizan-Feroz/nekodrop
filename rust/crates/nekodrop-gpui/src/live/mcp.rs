@@ -17,6 +17,7 @@ use tokio::{
 };
 
 mod buffers;
+mod query;
 type Call = (Value, oneshot::Sender<Value>);
 #[derive(Default)]
 pub(super) struct Access {
@@ -28,6 +29,7 @@ pub(super) struct Access {
     undo: Option<(bool, bool)>,
     dropped: u64,
     audit: std::collections::VecDeque<Value>,
+    logs: std::collections::VecDeque<(u64, String, &'static str)>,
     samples: std::collections::VecDeque<Value>,
     trial_requested: bool,
     pub(super) buffers: buffers::Buffers,
@@ -143,6 +145,7 @@ impl Access {
             self.until = None;
             self.samples.clear();
             self.audit.clear();
+            self.logs.clear();
             self.undo = None;
             *state = Status {
                 saved: self.buffers.saved(),
@@ -245,6 +248,8 @@ impl Access {
         let settings = d.core.settings().map_err(|_| "settings_unavailable")?;
         match action {
             "audit" => Ok(json!(self.audit)),
+            "history_query" => query::history(&s.history, args),
+            "log_query" => self.query_logs(args),
             "profile_export" => Ok(nekodrop_transfer::tuning::export(
                 self.buffers.summary(),
                 &s.wifi,
@@ -381,7 +386,8 @@ fn authorize(name: &str, on: bool, write: bool) -> Result<(), &'static str> {
         return Err("disabled");
     }
     match name {
-        "overview" | "access" | "audit" | "buffer_status" | "profile_export" => Ok(()),
+        "overview" | "access" | "audit" | "history_query" | "log_query" | "buffer_status"
+        | "profile_export" => Ok(()),
         "channel_trial" | "buffer_trial" | "repair_discovery" | "set_speed_display" | "undo"
         | "trial_start" | "trial_stop"
             if write =>
@@ -651,6 +657,11 @@ pub(super) async fn exercise(
     );
     let _ = ready.send(());
     done.await.unwrap();
+    let history = parse(call("history_query", json!({"status":"done","limit":5})));
+    assert!(history["entries"].as_array().unwrap().len() >= 2);
+    assert!(!history.to_string().contains("payload.bin"));
+    assert_eq!(call("log_query", json!({}))["isError"], false);
+    assert_eq!(call("history_query", json!({"path":"C:"}))["isError"], true);
     let result = call("test_results", json!({}));
     assert_eq!(result["isError"], false);
     let text = result["content"][0]["text"].as_str().unwrap();

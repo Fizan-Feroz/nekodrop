@@ -99,7 +99,7 @@ uk.ServiceDisabled=nekodrop оновлено. AirDrop призупинено, б
 
 [Tasks]
 #ifndef WpfRollback
-Name: "mcp"; Description: "{cm:Mcp}"
+Name: "mcp"; Description: "{cm:Mcp}"; Flags: unchecked
 #endif
 Name: "desktop"; Description: "{cm:Desktop}"
 

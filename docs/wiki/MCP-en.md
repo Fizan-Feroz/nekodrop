@@ -4,7 +4,7 @@
 
 [简体中文](MCP) · English
 
-Select **AI assistant (MCP)** during setup. Open the lightning bolt in nekodrop, enable MCP and copy the setup prompt into your AI client. Alternatively merge the JSON entry into its server list. For Codex, use the actual executable path from the page:
+The assistant is not installed by default. Select **AI assistant (MCP)** during setup. Open the lightning bolt in nekodrop, enable MCP and copy the setup prompt into your AI client. Alternatively merge the JSON entry into its server list. For Codex, use the actual executable path from the page:
 
 ```toml
 [mcp_servers.nekodrop]
@@ -20,6 +20,7 @@ Access is off by default. Enable read access, then call `overview` to check the 
 
 - Ask “Why can't my phone see my computer?” Use `diagnose` and `wiki_search`. Read the bundled Wiki offline through `nekodrop://wiki/slug`.
 - `repair_discovery` requests a radio wake retry. Check discovery and perform a transfer. Use `set_speed_display` to toggle speed display and `undo` to restore its previous value.
+- Use `history_query` to filter transfer history by date, direction and status. Use `log_query` for classified service and worker errors since MCP activation, filtered by source, category and since_ms. Both accept limit and offset.
 - Retrieve a repository skill or agent using `workflow` or MCP Prompts: `fix-nekodrop`, `add-wifi-card`, `wifi-card-adapter`, `throughput`, `field-testing`, `report-regression`. In a checkout, clients with delegation support can hand off work to the adapter agent.
 
 ## Measuring transfers

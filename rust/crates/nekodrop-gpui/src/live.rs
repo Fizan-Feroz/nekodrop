@@ -607,6 +607,7 @@ async fn run(
                };
         if let Input::Frame(Ok(v)) = &input {
             recent.record(v);
+            if s.mcp.enabled{access.observe(v);}
         }
         match input {
             Input::Identity(automatic,changed,pending)=>{
