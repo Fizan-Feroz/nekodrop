@@ -225,6 +225,10 @@ impl CoreRuntime {
         })
     }
 
+    pub fn protocol_evidence(&self, names: &[&str], settings: &Settings) -> Value {
+        self.hosts.lock().unwrap().protocols.evidence(names, settings)
+    }
+
     pub fn module_enabled(&self, id: &str) -> bool {
         self.hosts.lock().unwrap().modules.has(id)
     }

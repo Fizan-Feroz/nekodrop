@@ -18,6 +18,7 @@ use tokio::{
 
 mod buffers;
 mod query;
+mod system;
 type Call = (Value, oneshot::Sender<Value>);
 #[derive(Default)]
 pub(super) struct Access {
@@ -29,7 +30,7 @@ pub(super) struct Access {
     undo: Option<(bool, bool)>,
     dropped: u64,
     audit: std::collections::VecDeque<Value>,
-    logs: std::collections::VecDeque<(u64, String, &'static str)>,
+    logs: std::collections::VecDeque<Value>,
     samples: std::collections::VecDeque<Value>,
     trial_requested: bool,
     pub(super) buffers: buffers::Buffers,
@@ -64,7 +65,12 @@ async fn serve(mut pipe: NamedPipeServer, tx: mpsc::Sender<Call>) -> io::Result<
             }
             let mut payload = vec![0; len as usize];
             pipe.read_exact(&mut payload).await?;
-            let call = serde_json::from_slice(&payload)?;
+            let mut call: Value = serde_json::from_slice(&payload)?;
+            if matches!(call["name"].as_str(), Some("diagnostics" | "save_report")) {
+                // Collect off the desktop actor. Replace, never accept, caller-supplied evidence.
+                call["windows_evidence"] = tokio::task::spawn_blocking(system::capture)
+                    .await.map_err(io::Error::other)?;
+            }
             let (reply, rx) = oneshot::channel();
             tx.send((call, reply))
                 .await
@@ -269,20 +275,28 @@ impl Access {
                 if action == "overview" {
                     return Ok(data);
                 }
-                data["recent_diagnostics"] = self.query_logs(&json!({"limit":8}))?["entries"].clone();
-                data["recent_failures"] = query::history(&s.history, &json!({"status":"failed","limit":5}))?["entries"].clone();
-                data["actions"] = json!(self.audit.iter().rev().take(8).collect::<Vec<_>>());
+                data["windows_evidence"] = req["windows_evidence"].clone();
+                data["protocols"] = d.core.protocol_evidence(&nekodrop_transfer::tuning::PROTOCOLS, &settings);
+                let runtime = d.core.status();
+                data["runtime"] = json!({"settingsLoaded":runtime["settingsLoaded"],
+                    "plugins":runtime["plugins"],"brokenPlugins":runtime["brokenPlugins"],
+                    "serviceConnected":runtime["serviceConnected"],"previewUpdates":s.update_preview,
+                    "modules":s.available.as_ref(),"relayOn":settings.relay_on});
+                data["recent_diagnostics"] = self.query_logs(&json!({"limit":32}))?["entries"].clone();
+                data["recent_failures"] = query::history(&s.history, &json!({"status":"failed","limit":12}))?["entries"].clone();
+                data["actions"] = json!(self.audit.iter().rev().take(32).collect::<Vec<_>>());
                 if action == "diagnostics" {
                     return Ok(data);
                 }
                 let folder = d.core.paths().settings.with_file_name("reports");
-                let name = format!("nekodrop-report-{}.txt", now());
+                let name = format!("nekodrop-report-{}.md", now());
                 let text = nekodrop_mcp::report::render(&data);
                 save_text(&folder, &name, &text).map_err(|_| "report_save_failed")?;
                 s.mcp.changes += 1;
                 Ok(json!({"verified":true, "report":text,
                     "path":format!(r"%LOCALAPPDATA%\nekodrop\reports\{name}"),
-                    "next":"按 Win+R，粘贴上面的路径并回车。打开后按 Ctrl+A、Ctrl+C，粘贴到 nekodrop 用户 QQ 群 1137780084。"}))
+                    "open_with":format!(r#"notepad.exe "%LOCALAPPDATA%\nekodrop\reports\{name}""#),
+                    "next":"复制 open_with 整行，按 Win+R，粘贴后回车。记事本打开后按 Ctrl+A、Ctrl+C 复制报告。"}))
             }
             "repair_discovery" => {
                 if busy || s.wifi["modeChanging"] == true {
@@ -471,7 +485,16 @@ fn radio(raw: &Value) -> Value {
             v["radioTrial"] = json!({"key":trial["key"],"on":trial["on"]});
         }
     }
+    if let Some(id) = raw["hardwareId"].as_str().and_then(system::model_id) {
+        v["hardwareId"] = json!(id);
+    }
     for k in [
+        "coexPlan",
+        "stationRetained",
+        "radioSaved",
+        "quickReleaseOnDemand",
+        "wifi",
+        "scanning",
         "radio",
         "mode",
         "effectiveMode",
@@ -500,9 +523,9 @@ mod tests {
     #[test]
     fn report_is_readable_and_never_overwritten() {
         let dir = tempfile::tempdir().unwrap();
-        save_text(dir.path(), "report.txt", "报告").unwrap();
-        assert!(save_text(dir.path(), "report.txt", "other").is_err());
-        assert_eq!(std::fs::read_to_string(dir.path().join("report.txt")).unwrap(),"报告");
+        save_text(dir.path(), "report.md", "报告").unwrap();
+        assert!(save_text(dir.path(), "report.md", "other").is_err());
+        assert_eq!(std::fs::read_to_string(dir.path().join("report.md")).unwrap(),"报告");
     }
     #[test]
     fn closed_and_readonly_are_enforced() {
@@ -629,10 +652,17 @@ pub(super) async fn exercise(
         assert_eq!(v["isError"], false, "{v}");
         serde_json::from_str(v["content"][0]["text"].as_str().unwrap()).unwrap()
     };
-    let brief = parse(call("prepare_feedback",json!({"kind":"group"})));
+    let pending = parse(call("prepare_feedback",json!({"kind":"group"})));
+    assert_eq!(pending["kind"],"report");
+    assert!(pending["question"].is_string());
+    let brief = parse(call("prepare_feedback",json!({"kind":"group","github_answer":"no"})));
     let file = parse(call("save_report",json!({})));
     assert!(file["path"].as_str().unwrap().starts_with(r"%LOCALAPPDATA%\nekodrop\reports\"));
-    assert!(file["report"].as_str().unwrap().contains("本次会话的操作和结果"));
+    assert!(file["path"].as_str().unwrap().ends_with(".md"));
+    let report = file["report"].as_str().unwrap();
+    assert!(report.contains("CurrentBuildNumber") && report.contains("本次会话的操作和结果"));
+    assert!(report.contains("localsend") && report.contains("GetIfTable2"));
+    assert!(!report.contains("初步判断") && !report.contains("NetCfgInstanceId"));
     assert!(brief["next"].as_str().unwrap().contains("1137780084"));
     assert!(parse(call("diagnose",json!({})))["initial_analysis"]["check"].is_string());
     let params = json!({"protocol":"localsend"});
@@ -703,7 +733,7 @@ pub(super) async fn exercise(
             .contains("verified")
     );
     assert_eq!(
-        call("prepare_feedback", json!({"kind":"issue"}))["isError"],
+        call("prepare_feedback", json!({"kind":"issue","github_answer":"yes"}))["isError"],
         false
     );
     let _ = ready.send(());

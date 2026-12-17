@@ -42,11 +42,13 @@ Install adapter experiments from the store or open a local `.nekoexp` file. Matc
 
 Start with `diagnose`. Match the incident to the protocol, direction, time and stage. Explain what happened, a likely cause and one check. Stop if resolved. Otherwise show the copyable `prepare_feedback` report in chat first.
 
-If you prefer not to use GitHub, ask for a group report. Copy the detailed text from chat to the nekodrop QQ user group **1137780084**. With write access, `save_report` saves a diagnostic snapshot under `%LOCALAPPDATA%\nekodrop\reports`. Press Win+R, paste the returned path, press Enter, then Ctrl+A and Ctrl+C. Paste the text into the group with your reproduction steps.
+The Markdown report contains Windows build and driver fields, service and protocol states, interface counters, radio and buffer settings, event timestamps, errors, measurements and audit entries. Keep the initial assessment separate. The assistant asks “Can you file or add to a GitHub Issue?” and waits for an explicit answer.
+
+If you answer no, copy the report to the nekodrop QQ group **1137780084**. With write access, `save_report` saves a `.md` file under `%LOCALAPPDATA%\nekodrop\reports`. Press Win+R, paste the returned `notepad.exe` command and press Enter. In Notepad press Ctrl+A and Ctrl+C. Paste into the group, or drag the file into chat. Send the steps separately.
 
 ## Issues and PRs
 
-For GitHub users, suggest an existing thread, a bug report, a new adapter request or a tested fix PR. Draft a comment or a title and filled-in template, and provide the link.
+After an explicit yes, suggest an existing thread, a bug report, a new adapter request or a tested fix PR. Draft a comment or a title and filled-in template, and provide the link.
 
 Use `audit` to review the last 32 write requests. Start with `prepare_feedback` and use `pr_reference` to match the merge SHA and format the original author mention. Load `report-regression` and use the client's GitHub connection or gh. Search existing issues, collect reproduction steps, identify the introducing commit and mention the original PR author on confirmed regressions. Review the body, evidence and mentions before posting.
 

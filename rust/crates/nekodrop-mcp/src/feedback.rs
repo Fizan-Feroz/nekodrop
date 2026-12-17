@@ -3,18 +3,26 @@
 use serde_json::{Value, json};
 
 const REPO: &str = "zheznanohana/nekodrop";
-pub fn draft(kind: &str, snapshot: &Value) -> Result<Value, &'static str> {
+pub const QUESTION: &str =
+    "你会用 GitHub 提交或补充 Issue 吗？请回答「会」「不会」或「暂不反馈」。";
+
+pub fn draft(kind: &str, answer: &str, snapshot: &Value) -> Result<Value, &'static str> {
     let report = nekodrop_mcp::report::render(snapshot);
-    match kind {
-        "report" => {
-            return Ok(json!({"kind":kind,"report":report,
-            "next":"先在对话中给出一段可复制的排障报告。结合本次现象、方向、已尝试的操作和结果，核对最近事件是否对应本次问题。已解决就结束；仍需反馈时再问是否会用 GitHub。"}));
-        }
-        "group" => {
-            return Ok(json!({"kind":kind,"report":report,
-            "next":"沿用刚才的报告，补上复现步骤和实测结果，去掉个人信息。需要文件且允许写入时调用 save_report，返回真实位置；否则指出报告就在上方聊天中。告诉用户：把上面这段报告复制到 nekodrop 用户 QQ 群 1137780084 就可以了。"}));
-        }
-        _ => {}
+    if !matches!(
+        kind,
+        "report" | "group" | "issue" | "new_card" | "pull_request"
+    ) {
+        return Err("Unknown feedback kind");
+    }
+    if kind == "report" || !matches!(answer, "yes" | "no") {
+        return Ok(json!({"kind":"report","report":report,"question":QUESTION,
+            "next":"先展示程序生成的 Markdown 原始报告。分析写在报告外。需要反馈时单独问 question，等待明确回答。不要替用户选。暂不反馈就停止。"}));
+    }
+    if answer == "no" {
+        return Ok(json!({"kind":"group","report":report,"next":include_str!("group.md")}));
+    }
+    if kind == "group" {
+        return Err("Choose issue, new_card or pull_request for GitHub");
     }
     let (title, template, fields) = match kind {
         "issue" => (
@@ -34,13 +42,7 @@ pub fn draft(kind: &str, snapshot: &Value) -> Result<Value, &'static str> {
         ),
         _ => return Err("Choose report, group, issue, new_card or pull_request"),
     };
-    let data = json!({"version":snapshot["version"],"protocols":snapshot["active_protocols"],
-        "radio":snapshot["radio"],"findings":snapshot["findings"],"trace":snapshot["trace"]});
-    let body = format!(
-        "{}\n\n### Diagnostic report\n\n~~~json\n{}\n~~~\n",
-        report,
-        serde_json::to_string_pretty(&data).unwrap()
-    );
+    let body = report;
     let subject = if kind == "issue" {
         nekodrop_mcp::report::analysis(snapshot)["observed"]
             .as_str()
@@ -110,23 +112,23 @@ mod tests {
     #[test]
     fn report_before_handoff() {
         let s = json!({"version":"3.4.1","service_connected":false});
-        for kind in ["report", "group"] {
-            let d = draft(kind, &s).unwrap();
-            assert!(d["report"].as_str().unwrap().contains("服务未连接"));
-            assert!(d.get("url").is_none() && d.get("workflow").is_none());
+        for kind in ["report", "group", "issue", "new_card", "pull_request"] {
+            let d = draft(kind, "unknown", &s).unwrap();
+            assert_eq!(d["question"], QUESTION);
+            assert_eq!(d["kind"], "report");
+            assert!(d.get("url").is_none() && !d.to_string().contains("1137780084"));
         }
-        assert!(
-            draft("group", &s).unwrap()["next"]
-                .as_str()
-                .unwrap()
-                .contains("1137780084")
-        );
+        let d = draft("group", "no", &s).unwrap();
+        assert!(d["next"].as_str().unwrap().contains("1137780084"));
+        assert!(d.get("url").is_none() && d.get("workflow").is_none());
+        assert!(draft("group", "yes", &s).is_err());
+        assert_eq!(draft("issue", "no", &s).unwrap()["kind"], "group");
         for (kind, suffix) in [
             ("issue", "bug_report.yml"),
             ("new_card", "new_card.yml"),
             ("pull_request", "compare"),
         ] {
-            let d = draft(kind, &s).unwrap();
+            let d = draft(kind, "yes", &s).unwrap();
             assert!(d["url"].as_str().unwrap().ends_with(suffix));
             assert!(d["body"].as_str().unwrap().contains("排障报告"));
         }
@@ -135,6 +137,7 @@ mod tests {
     fn draft_has_no_raw_input() {
         let d = draft(
             "issue",
+            "yes",
             &json!({"version":"3","raw":"secret","error":"secret","paths":["secret"]}),
         )
         .unwrap();

@@ -113,6 +113,24 @@ impl ProtocolHost {
         self.live.get(name)
     }
 
+    pub(crate) fn evidence(&self, names: &[&str], settings: &Settings) -> Value {
+        let mut rows = json!({});
+        for &name in names {
+            let spec = self.specs.iter().find(|p| p.name == name);
+            let engine = self.live.get(name);
+            rows[name] = json!({
+                "registered":spec.is_some(),
+                "enabled":spec.map(|p| (p.enabled)(settings)),
+                "resident":spec.map(|p| p.resident),
+                "ready":self.readiness.get(name).map(|r| r.ready),
+                "created":engine.is_some(),
+                "online":engine.is_some_and(|e| e.online()),
+                "radio_yield":self.radio_yield.get(name),
+            });
+        }
+        rows
+    }
+
     pub fn live_names(&self) -> Vec<&str> {
         self.live.keys().map(String::as_str).collect()
     }

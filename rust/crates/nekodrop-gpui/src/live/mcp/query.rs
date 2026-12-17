@@ -36,6 +36,31 @@ fn category(text: &str) -> Option<&'static str> {
     .into_iter()
     .find_map(|(tag, words)| words.iter().any(|w| s.contains(w)).then_some(tag))
 }
+// Copy exact recognized tokens, never surrounding free text.
+fn signal(text: &str) -> Option<&'static str> {
+    let text = text.get(..2048).unwrap_or(text);
+    [
+        "BadSignature",
+        "InvalidCertificate",
+        "UnknownIssuer",
+        "ConnectionReset",
+        "ConnectionRefused",
+        "TimedOut",
+        "BrokenPipe",
+        "AccessDenied",
+        "receiver_changed",
+        "10060",
+        "10061",
+        "10054",
+        "0x80070005",
+        "0x80070070",
+    ]
+    .into_iter()
+    .find(|term| {
+        text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .any(|s| s == *term)
+    })
+}
 fn window(args: &Value) -> Result<(usize, usize), &'static str> {
     let n = |k: &str, default: u64| args.get(k).map_or(Some(default), Value::as_u64);
     match (n("offset", 0), n("limit", 20)) {
@@ -83,7 +108,7 @@ pub(super) fn history(rows: &[TransferRecord], args: &Value) -> Result<Value, &'
             ||status!="all"&&status!=r.status||direction!="all"&&direction!=r.direction
             ||date!="all"&&!r.when.starts_with(date){return None}
         Some(json!({"time":stamp(&r.when),"direction":r.direction,"status":r.status,"bytes":r.bytes,
-            "kind":if r.is_link(){"link"}else{"file"},"category":category(&r.error)}))
+            "kind":if r.is_link(){"link"}else{"file"},"category":category(&r.error),"signal":signal(&r.error)}))
     }),args)
 }
 impl Access {
@@ -120,7 +145,16 @@ impl Access {
             if self.logs.len() >= 256 {
                 self.logs.pop_front();
             }
-            self.logs.push_back((now(), source.to_owned(), code))
+            let line = data["line"]
+                .as_str()
+                .or_else(|| data["reason"].as_str())
+                .unwrap_or("");
+            let numeric = data["code"]
+                .as_i64()
+                .filter(|n| (i32::MIN as i64..=u32::MAX as i64).contains(n));
+            self.logs
+                .push_back(json!({"unix_ms": now(), "source": source,
+                "event":event, "category":code, "code":numeric, "signal":signal(line)}))
         }
     }
     pub(super) fn query_logs(&self, args: &Value) -> Result<Value, &'static str> {
@@ -131,12 +165,15 @@ impl Access {
             Some(v) => v.as_u64().ok_or("invalid_filter")?,
         };
         page(
-            self.logs.iter().rev().filter_map(|(t, p, c)| {
-                if *t < after || source != "all" && source != p || code != "all" && code != *c {
-                    return None;
-                }
-                Some(json!({"unix_ms":t,"source":p,"category":c}))
-            }),
+            self.logs
+                .iter()
+                .rev()
+                .filter(|e| {
+                    e["unix_ms"].as_u64().unwrap_or_default() >= after
+                        && (source == "all" || e["source"] == source)
+                        && (code == "all" || e["category"] == code)
+                })
+                .cloned(),
             args,
         )
     }
@@ -149,6 +186,11 @@ fn filters_and_privacy() {
     }
     a.observe(&json!({"event":"service.log","data":{"line":"radio stall secret"}}));
     assert_eq!(a.logs.len(), 256);
+    let raw = a
+        .query_logs(&json!({"source":"airdrop","limit":1}))
+        .unwrap();
+    assert_eq!(raw["entries"][0]["signal"], "BadSignature");
+    assert!(!raw.to_string().contains("secret"));
     let log = a.query_logs(&json!({"source":"service"})).unwrap();
     assert_eq!(log["entries"][0]["category"], "radio");
     assert!(!log.to_string().contains("secret"));

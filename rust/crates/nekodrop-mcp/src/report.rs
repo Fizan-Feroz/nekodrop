@@ -125,31 +125,6 @@ pub fn analysis(s: &Value) -> Value {
     json!({"observed":observed,"assessment":assessment,"check":check})
 }
 
-fn brief(snapshot: &Value) -> String {
-    let a = analysis(snapshot);
-    let version = snapshot["version"]
-        .as_str()
-        .filter(|v| {
-            v.len() <= 32
-                && v.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b))
-        })
-        .unwrap_or("未知");
-    let protocol = match current(snapshot)[1].as_str() {
-        Some(
-            p @ ("airdrop" | "localsend" | "quickshare" | "huaweishare" | "xiaomi" | "xiaomi-lyra"
-            | "mta"),
-        ) => p,
-        _ => "待核对",
-    };
-    format!(
-        "nekodrop {version} · 近期传输协议：{protocol}\n观察：{}\n初步判断：{}\n下一步：{}",
-        a["observed"].as_str().unwrap(),
-        a["assessment"].as_str().unwrap(),
-        a["check"].as_str().unwrap()
-    )
-}
-
 fn current(s: &Value) -> &Value {
     let latest = &s["trace"][0];
     match (s["unix_ms"].as_u64(), latest[0].as_u64()) {
@@ -158,116 +133,226 @@ fn current(s: &Value) -> &Value {
     }
 }
 
-fn flag(v: &Value) -> &'static str {
-    match v.as_bool() {
-        Some(true) => "是",
-        Some(false) => "否",
-        None => "未知",
+fn select(row: &Value, keys: &[&str]) -> Value {
+    let mut out = json!({});
+    for key in keys {
+        if let Some(value) = row.get(key) {
+            out[*key] = value.clone();
+        }
     }
+    out
 }
-fn number(v: &Value) -> String {
-    v.as_u64()
-        .map(|v| v.to_string())
-        .unwrap_or_else(|| "未知".to_owned())
-}
-fn token(v: &Value) -> &str {
-    v.as_str()
-        .filter(|s| {
-            !s.is_empty()
-                && s.len() <= 48
-                && s.bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || b"-_:.".contains(&c))
-        })
-        .unwrap_or("未知")
-}
-fn age(s: &Value, t: &Value) -> String {
-    match (s["unix_ms"].as_u64(), t.as_u64()) {
-        (Some(now), Some(t)) if t <= now => format!("{} 秒前", (now - t) / 1000),
-        _ => "时间未知".to_owned(),
+
+fn section(out: &mut String, title: &str, value: &Value) {
+    let _ = writeln!(out, "\n## {title}\n\n~~~json");
+    match value {
+        Value::Array(rows) => {
+            out.push_str("[\n");
+            for (i, row) in rows.iter().enumerate() {
+                let _ = writeln!(out, "  {row}{}", if i + 1 == rows.len() { "" } else { "," });
+            }
+            out.push_str("]\n");
+        }
+        _ => {
+            let _ = writeln!(out, "{value:#}");
+        }
     }
+    out.push_str("~~~\n");
 }
 
 pub fn render(s: &Value) -> String {
-    let mut out = format!("【nekodrop 排障报告】\n{}\n", brief(s));
-    let r = &s["radio"];
-    let protocols = s["active_protocols"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .take(7)
-        .map(token)
-        .collect::<Vec<_>>()
-        .join("、");
-    let _ = writeln!(
-        out,
-        "\n【运行状态】\n已连接服务：{}；协议在线：{}；可见设备数：{}；客户端报错：{}",
-        flag(&s["service_connected"]),
-        flag(&s["online"]),
-        number(&s["device_count"]),
-        flag(&s["error_present"])
+    let mut out = String::from("# nekodrop 排障报告\n\n");
+    out.push_str("采集值来自客户端、系统接口和本机记录。null 或缺项表示未取得；false 是明确的否。时间戳 unix_ms 为 Unix 毫秒，事件按新到旧排列。\n");
+    section(
+        &mut out,
+        "01 · 客户端与服务连接 / CoreRuntime.status",
+        &select(
+            s,
+            &[
+                "version",
+                "unix_ms",
+                "online",
+                "active_protocols",
+                "device_count",
+                "service_connected",
+                "error_present",
+                "busy",
+                "lost_windows",
+                "runtime",
+                "write",
+                "trial_allowed",
+                "show_transfer_speed",
+            ],
+        ),
     );
-    let _ = writeln!(
-        out,
-        "活动协议：{}；无线电模式：{}；信道：{}；接收停滞：{}；并发回退：{}",
-        if protocols.is_empty() {
-            "无"
-        } else {
-            &protocols
-        },
-        token(&r["mode"]),
-        number(&r["channel"]),
-        flag(&r["deaf"]),
-        flag(&r["concurrentFallback"])
+    let win = &s["windows_evidence"];
+    section(&mut out, "02 · Windows / CurrentVersion", &win["windows"]);
+    section(
+        &mut out,
+        "03 · NekoDropService / QueryServiceStatus（状态 1 停止，4 运行）",
+        &win["NekoDropService"],
     );
-    for (key, label, limit) in [
-        ("trace", "传输阶段 · 已传/总字节", 10),
-        ("recent_diagnostics", "日志分类", 8),
-        ("recent_failures", "历史失败 · 按本机记录时间", 5),
-        ("actions", "本次会话的操作和结果", 8),
-    ] {
-        let _ = writeln!(out, "\n【{label} · 新到旧】");
-        let rows = s[key].as_array().map(Vec::as_slice).unwrap_or_default();
-        if rows.is_empty() {
-            out.push_str("暂无记录\n");
-        }
-        for item in rows.iter().take(limit) {
-            let _ = match key {
-                "trace" => writeln!(
-                    out,
-                    "{} · {} · {} · {}/{}",
-                    age(s, &item[0]),
-                    token(&item[1]),
-                    token(&item[2]),
-                    number(&item[3]),
-                    number(&item[4])
-                ),
-                "recent_diagnostics" => writeln!(
-                    out,
-                    "{} · {} · {}",
-                    age(s, &item["unix_ms"]),
-                    token(&item["source"]),
-                    token(&item["category"])
-                ),
-                "recent_failures" => writeln!(
-                    out,
-                    "{} · {} · {} · {} 字节 · {}",
-                    token(&item["time"]),
-                    token(&item["direction"]),
-                    token(&item["kind"]),
-                    number(&item["bytes"]),
-                    token(&item["category"])
-                ),
-                _ => writeln!(
-                    out,
-                    "{} · {} · {}",
-                    age(s, &item["unix_ms"]),
-                    token(&item["operation"]),
-                    token(&item["outcome"])
-                ),
-            };
+    out.push_str("\n## 04 · 各协议运行状态 / ProtocolHost\n\n|协议|已注册|配置开启|就绪|常驻|已创建|在线|让出无线电|\n|---|---|---|---|---|---|---|---|\n");
+    if let Some(rows) = s["protocols"].as_object() {
+        for (protocol, row) in rows {
+            let _ = writeln!(
+                out,
+                "|{protocol}|{}|{}|{}|{}|{}|{}|{}|",
+                row["registered"],
+                row["enabled"],
+                row["ready"],
+                row["resident"],
+                row["created"],
+                row["online"],
+                row["radio_yield"]
+            );
         }
     }
-    out.push_str("\n时间相对报告生成时刻。历史失败可能属于其他操作。requested 表示已请求，verified 表示已回读确认。");
+    section(
+        &mut out,
+        "05 · 物理网卡与驱动 / SetupAPI、CM_Get_DevNode_Status、Class 注册表",
+        &win["net_devices"],
+    );
+    let table = win["interfaces"].clone();
+    if let Some(rows) = table["rows"].as_array() {
+        // A compact matrix preserves counters and column names while fitting
+        // machines with many filter interfaces in a copyable Markdown report.
+        let columns = [
+            "ifIndex",
+            "Type",
+            "Mtu",
+            "OperStatus",
+            "AdminStatus",
+            "MediaConnectState",
+            "PhysicalMediumType",
+            "ReceiveLinkSpeed",
+            "TransmitLinkSpeed",
+            "InOctets",
+            "OutOctets",
+            "InErrors",
+            "OutErrors",
+            "InDiscards",
+            "OutDiscards",
+        ];
+        let matrix = rows
+            .iter()
+            .map(|r| columns.map(|c| &r[c]))
+            .collect::<Vec<_>>();
+        let _ = writeln!(
+            out,
+            "\n## 06 · 网络接口 / GetIfTable2（ifIndex 关联，速率 bit/s，计数器为累计值）\n\n~~~json"
+        );
+        let _ = writeln!(
+            out,
+            "{{\"count\":{},\"omitted\":{},\"columns\":{},\"rows\":[",
+            table["count"],
+            table["omitted"],
+            json!(columns)
+        );
+        for (i, row) in matrix.iter().enumerate() {
+            let _ = writeln!(
+                out,
+                "  {}{}",
+                json!(row),
+                if i + 1 == matrix.len() { "" } else { "," }
+            );
+        }
+        out.push_str("]}\n~~~\n");
+    } else {
+        section(&mut out, "06 · 网络接口 / GetIfTable2", &table);
+    }
+    section(
+        &mut out,
+        "07 · 无线电 / 服务状态",
+        &select(
+            &s["radio"],
+            &[
+                "card",
+                "hardwareId",
+                "radio",
+                "mode",
+                "effectiveMode",
+                "modeChanging",
+                "wifi",
+                "channel",
+                "pinChannel",
+                "idleSeconds",
+                "deaf",
+                "concurrentFallback",
+                "scanning",
+                "supportedOptions",
+                "highThroughput",
+                "dataPlaneAccel",
+                "stationWifi6",
+                "coexPlan",
+                "fastUnlock",
+                "stationRetained",
+                "quickReleaseOnDemand",
+                "radioSaved",
+                "radioTrial",
+            ],
+        ),
+    );
+    section(
+        &mut out,
+        "08 · 生效配置 / tuning.resolved（缓冲区 KiB，通道数为整数）",
+        &s["buffers"],
+    );
+    section(
+        &mut out,
+        "09 · 传输阶段 / TransferTrace [unix_ms, protocol, stage, bytes, total]（最多 32 条）",
+        &s["trace"],
+    );
+    for (key, label, keys, limit) in [
+        (
+            "recent_diagnostics",
+            "10 · 日志事件 / log_query（category 为规则分类；最多 32 条）",
+            &["unix_ms", "source", "event", "category", "code", "signal"][..],
+            32,
+        ),
+        (
+            "recent_failures",
+            "11 · 历史失败 / history_query（本机记录时间；最多 12 条）",
+            &[
+                "time",
+                "direction",
+                "status",
+                "bytes",
+                "kind",
+                "category",
+                "signal",
+            ][..],
+            12,
+        ),
+        (
+            "samples",
+            "12 · AirDrop 性能样本 / TX、RX（timestamp 为 Unix 毫秒；最多 32 条）",
+            &[
+                "timestamp",
+                "direction",
+                "bytes",
+                "MiB_s",
+                "upload_ms",
+                "ack_ms",
+                "receive_ms",
+            ][..],
+            32,
+        ),
+        (
+            "actions",
+            "13 · 本次会话的操作和结果 / audit（requested 已请求，verified 已回读；最多 32 条）",
+            &["unix_ms", "operation", "outcome"][..],
+            32,
+        ),
+    ] {
+        let rows = s[key].as_array().map(Vec::as_slice).unwrap_or_default();
+        let mut selected = rows.iter().map(|row| select(row, keys)).collect::<Vec<_>>();
+        if key == "samples" {
+            selected.reverse();
+        }
+        selected.truncate(limit);
+        section(&mut out, label, &Value::Array(selected));
+    }
     out
 }
 
@@ -279,23 +364,29 @@ mod tests {
     fn correlate_by_protocol_and_time() {
         let mut s = json!({"unix_ms":800000,"trace":[[799000,"airdrop","failed",0,5]],
             "recent_diagnostics":[{"unix_ms":798900,"source":"airdrop","category":"certificate"}]});
-        assert!(render(&s).contains("握手"));
+        assert!(analysis(&s).to_string().contains("握手"));
         s["recent_diagnostics"][0]["source"] = json!("localsend");
-        assert!(!render(&s).contains("握手"));
+        assert!(!analysis(&s).to_string().contains("握手"));
         s["recent_diagnostics"][0]["source"] = json!("airdrop");
         s["recent_diagnostics"][0]["unix_ms"] = json!(1000);
-        assert!(!render(&s).contains("握手"));
+        assert!(!analysis(&s).to_string().contains("握手"));
         s["unix_ms"] = json!(1600000);
-        assert!(render(&s).contains("未定位"));
+        assert!(analysis(&s).to_string().contains("未定位"));
     }
 
     #[test]
     fn no_raw_fields_in_shared_report() {
-        let s = json!({"radio":{"ssid":"secret","card":"secret"},"raw":"secret","trace":[],
+        let s = json!({"radio":{"ssid":"secret","card":"Adapter"},"raw":"secret","trace":[],
             "actions":[{"operation":"undo","outcome":"verified","detail":"secret"}],
             "recent_failures":[{"time":"2026-01-02T12:00:01","direction":"sent","category":"storage","path":"secret"}]});
         let text = render(&s);
         assert!(!text.contains("secret"));
-        assert!(text.contains("undo · verified") && text.contains("storage"));
+        assert!(text.starts_with("# nekodrop") && !text.contains("初步判断"));
+        let blocks = text.split("~~~json\n").skip(1).count();
+        assert_eq!(blocks, 12);
+        for block in text.split("~~~json\n").skip(1) {
+            serde_json::from_str::<Value>(block.split("~~~").next().unwrap()).unwrap();
+        }
+        assert!(text.contains("undo") && text.contains("verified") && text.contains("storage"));
     }
 }
