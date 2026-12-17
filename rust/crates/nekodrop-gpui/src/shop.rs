@@ -44,6 +44,33 @@ fn card_text(cx: &App, y: f32, width: f32, value: String, size: f32) -> (Div, f3
         .child(value);
     (body, h)
 }
+fn catalog_source(v: &Value, reviewed: bool) -> String {
+    format!(
+        "{} · {} · {}",
+        text(v, "author"),
+        text(v, "source"),
+        L::t(if reviewed { "store.reviewed" } else { "store.notReviewed" })
+    )
+}
+
+fn catalog_card(
+    d: Div, cx: &App, y: f32, v: &Value, description: String, source: String,
+) -> (Div, f32) {
+    let (body, lines) = card_text(cx, y + 43., 490., description, 12.);
+    let (metadata, details) = card_text(cx, y + 49. + lines, 490., source, 11.);
+    let h = 62. + lines + details;
+    let title = format!("{}  {}", text(v, "name"), text(v, "version"));
+    let d = d.child(panel(16., y, 520., h, 8., CARD))
+        .child(strong(txt(31., y + 22., 360., title, 13., INK)))
+        .child(body)
+        .child(metadata);
+    (d, h)
+}
+
+fn catalog_install(cx: &App, y: f32) -> Div {
+    install_button(cx, 454., y + 10., 66., 28.)
+}
+
 fn text_width(t: &str, size: f32) -> f32 {
     t.chars()
         .map(|c| if (c as u32) >= 0x2E80 { size } else { 0.55 * size })
@@ -542,44 +569,24 @@ impl Ui {
                 .iter()
                 .any(|p| p["id"] == v["id"]);
             let update = v["update"] == true;
-            let (body, lines) = card_text(cx, y + 43., 490., text(v, "description").to_owned(), 12.);
-            let source = format!(
-                "{} · {} · {}",
-                text(v, "author"),
-                text(v, "source"),
-                if v["reviewed"] == true {
-                    L::t("store.reviewed")
-                } else {
-                    L::t("store.notReviewed")
-                }
+            let h;
+            (d, h) = catalog_card(
+                d, cx, y, v, text(v, "description").to_owned(),
+                catalog_source(v, v["reviewed"] == true),
             );
-            let (metadata, details) = card_text(cx, y + 49. + lines, 490., source, 11.);
-            let h = 62. + lines + details;
-            d = d
-                .child(panel(16., y, 520., h, 8., CARD))
-                .child(strong(txt(
-                    31.,
-                    y + 22.,
-                    360.,
-                    format!("{}  {}", text(v, "name"), text(v, "version")),
-                    13.,
-                    INK,
-                )))
-                .child(body)
-                .child(metadata);
             if has && !update {
                 d = d.child(icon(487.,y+23.,"\u{e73e}",14.,TEAL))
             } else {
-                let (label, x, w) = if update {
-                    (L::f("store.update", &[&text(v, "version")]), 400., 120.)
+                let label = if update {
+                    L::f("store.update", &[&text(v, "version")])
                 } else {
-                    (L::t("store.add"), 454., 66.)
+                    L::t("store.add")
                 };
                 d = d.child(click(
                     if update {
-                        button(x, y + 10., w, 28., label.clone(), true)
+                        button(400., y + 10., 120., 28., label.clone(), true)
                     } else {
-                        install_button(cx, x, y + 10., w, 28.)
+                        catalog_install(cx, y)
                     },
                     100000 + i,
                     cx,
@@ -601,26 +608,48 @@ impl Ui {
             }
             y += h + 10.;
         }
-        let packs=items(&self.prefs.installed["experiments"]);
-        let online=items(&self.prefs.shop.catalog["experiments"]);
-        if !packs.is_empty() || !online.is_empty(){
-            d=d.child(strong(txt(31.,y+16.,480.,L::t("exp.title"),13.,INK)));y+=36.;
-            for (i,(p,installed)) in packs.iter().map(|p|(p,true)).chain(online.iter().filter(|p|!packs.iter().any(|x|x["id"]==p["id"])).map(|p|(p,false))).enumerate(){
-                let entry=p.clone();
-                let name=format!("{}  {}",text(p,"name"),text(p,"version"));
-                let detail=format!("{} · {} · {}",text(p,"author"),if installed{L::t("store.installed")}else{text(p,"source").to_owned()},strings(&p["hardware"]).join(", "));
-                let (body,h)=card_text(cx,y+47.,486.,detail,12.);
-                let label=L::t(if installed{"store.uninstall"}else{"store.add"});
-                let w=button_w(&label).max(84.);
-                d=d.child(panel(16.,y,520.,h+62.,8.,CARD))
-                    .child(strong(txt(31.,y+23.,480.-w,name.clone(),13.,INK))).child(body)
-                    .child(click(button(520.-w,y+9.,w,28.,label.clone(),false),123000+i,cx,move|s,w,cx|{
-                        if s.prefs.busy{return}
-                        let payload=entry.clone();
-                        let ask=L::f(if installed{"store.uninstallAsk"}else{"store.installAsk"}, &[&name]);
-                        confirm::open(cx,w,ask,label.clone(),move|s,cx|s.perform(if installed{"experiment_remove"}else{"experiment_install"},payload,cx));
-                    }));
-                y+=h+72.;
+        let packs = items(&self.prefs.installed["experiments"]);
+        let online = items(&self.prefs.shop.catalog["experiments"]);
+        if !packs.is_empty() || !online.is_empty() {
+            d = d.child(strong(txt(31., y + 16., 480., L::t("exp.title"), 13., INK)));
+            y += 36.;
+            let available = online.iter().filter(|p| !packs.iter().any(|x| x["id"] == p["id"]));
+            for (i, (p, installed)) in packs.iter().map(|p| (p, true))
+                .chain(available.map(|p| (p, false))).enumerate()
+            {
+                let source = if installed {
+                    format!("{} · {}", text(p, "author"), L::t("store.installed"))
+                } else {
+                    catalog_source(p, text(p, "source") == StoreCatalog::OFFICIAL)
+                };
+                let hardware = strings(&p["hardware"]).join(&L::t("store.listSep"));
+                let detail = format!("{} · {}", L::t("set.card"), hardware);
+                let h;
+                (d, h) = catalog_card(d, cx, y, p, detail, source);
+                let label = L::t(if installed { "store.uninstall" } else { "store.add" });
+                let action = if installed {
+                    let w = button_w(&label).max(84.);
+                    button(520. - w, y + 10., w, 28., label.clone(), false)
+                } else {
+                    catalog_install(cx, y)
+                };
+                let entry = p.clone();
+                d = d.child(click(action, 123000 + i, cx, move |s, w, cx| {
+                    if s.prefs.busy {
+                        return;
+                    }
+                    let payload = entry.clone();
+                    let name = format!("{}  {}", text(&entry, "name"), text(&entry, "version"));
+                    let (prompt, command) = if installed {
+                        ("store.uninstallAsk", "experiment_remove")
+                    } else {
+                        ("store.installAsk", "experiment_install")
+                    };
+                    confirm::open(cx, w, L::f(prompt, &[&name]), label.clone(), move |s, cx| {
+                        s.perform(command, payload, cx)
+                    });
+                }));
+                y += h + 10.;
             }
         }
         let themes = items(&self.prefs.shop.catalog["themes"]);
