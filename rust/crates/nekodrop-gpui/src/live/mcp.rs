@@ -215,7 +215,7 @@ impl Access {
         };
         if let Some(
             op @ ("set_speed_display" | "undo" | "trial_start" | "channel_trial" | "trial_stop"
-            | "repair_discovery"),
+            | "repair_discovery" | "save_report"),
         ) = req["name"].as_str()
         {
             if self.audit.len() == 32 {
@@ -255,15 +255,35 @@ impl Access {
                 &s.wifi,
             )),
             "access" => Ok(json!({"write":write})),
-            "overview" => Ok(
-                json!({"version":nekodrop_core::APP_VERSION,"online":s.online,
+            "overview" | "diagnostics" | "save_report" => {
+                if !args.as_object().is_some_and(|a| a.is_empty()) {
+                    return Err("invalid_request");
+                }
+                let mut data = json!({"version":nekodrop_core::APP_VERSION,"online":s.online,
                 "active_protocols":s.protocols.iter().filter(|p|matches!(p.as_str(),"airdrop"|"mta"|"xiaomi"|"xiaomi-lyra"|"huaweishare"|"quickshare"|"localsend")).collect::<Vec<_>>(),
                 "device_count":s.devices.len(),"service_connected":d.core.service_link().is_some_and(|l|l.is_connected()),
                 "error_present":!s.error.is_empty(),"radio":radio(&s.wifi),
                 "show_transfer_speed":settings.show_transfer_speed,"write":write,
                 "unix_ms":now(),"lost_windows":self.dropped,"buffers":self.buffers.summary(),"trial_allowed":s.mcp.tune,"samples":self.samples,"busy":busy,
-                "trace":trace.entries.iter().rev().take(32).collect::<Vec<_>>() }),
-            ),
+                "trace":trace.entries.iter().rev().take(32).collect::<Vec<_>>() });
+                if action == "overview" {
+                    return Ok(data);
+                }
+                data["recent_diagnostics"] = self.query_logs(&json!({"limit":8}))?["entries"].clone();
+                data["recent_failures"] = query::history(&s.history, &json!({"status":"failed","limit":5}))?["entries"].clone();
+                data["actions"] = json!(self.audit.iter().rev().take(8).collect::<Vec<_>>());
+                if action == "diagnostics" {
+                    return Ok(data);
+                }
+                let folder = d.core.paths().settings.with_file_name("reports");
+                let name = format!("nekodrop-report-{}.txt", now());
+                let text = nekodrop_mcp::report::render(&data);
+                save_text(&folder, &name, &text).map_err(|_| "report_save_failed")?;
+                s.mcp.changes += 1;
+                Ok(json!({"verified":true, "report":text,
+                    "path":format!(r"%LOCALAPPDATA%\nekodrop\reports\{name}"),
+                    "next":"按 Win+R，粘贴上面的路径并回车。打开后按 Ctrl+A、Ctrl+C，粘贴到 nekodrop 用户 QQ 群 1137780084。"}))
+            }
             "repair_discovery" => {
                 if busy || s.wifi["modeChanging"] == true {
                     return Err("busy");
@@ -381,21 +401,34 @@ impl Access {
         }
     }
 }
+fn save_text(dir: &std::path::Path, name: &str, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join(name);
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(text.as_bytes())?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(&path)?;
+    if std::fs::read_to_string(path)? != text {
+        return Err(std::io::Error::other("report mismatch"));
+    }
+    Ok(())
+}
 fn authorize(name: &str, on: bool, write: bool) -> Result<(), &'static str> {
     if !on {
         return Err("disabled");
     }
     match name {
-        "overview" | "access" | "audit" | "history_query" | "log_query" | "buffer_status"
+        "overview" | "diagnostics" | "access" | "audit" | "history_query" | "log_query" | "buffer_status"
         | "profile_export" => Ok(()),
         "channel_trial" | "buffer_trial" | "repair_discovery" | "set_speed_display" | "undo"
-        | "trial_start" | "trial_stop"
+        | "trial_start" | "trial_stop" | "save_report"
             if write =>
         {
             Ok(())
         }
         "channel_trial" | "buffer_trial" | "repair_discovery" | "set_speed_display" | "undo"
-        | "trial_start" | "trial_stop" => Err("read_only"),
+        | "trial_start" | "trial_stop" | "save_report" => Err("read_only"),
         _ => Err("unknown_action"),
     }
 }
@@ -465,12 +498,20 @@ fn radio(raw: &Value) -> Value {
 mod tests {
     use super::*;
     #[test]
+    fn report_is_readable_and_never_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        save_text(dir.path(), "report.txt", "报告").unwrap();
+        assert!(save_text(dir.path(), "report.txt", "other").is_err());
+        assert_eq!(std::fs::read_to_string(dir.path().join("report.txt")).unwrap(),"报告");
+    }
+    #[test]
     fn closed_and_readonly_are_enforced() {
         assert!(authorize("overview", false, true).is_err());
         assert!(authorize("overview", true, false).is_ok());
         for k in [
             "set_speed_display",
             "repair_discovery",
+            "save_report",
             "buffer_trial",
             "channel_trial",
             "trial_start",
@@ -562,6 +603,8 @@ pub(super) async fn exercise(
     };
     assert_eq!(call("overview", json!({}))["isError"], true);
     set(true, false).await;
+    assert_eq!(call("save_report", json!({}))["isError"], true);
+    assert_eq!(call("save_report", json!({"path":"C:"}))["isError"], true);
     let view = call("overview", json!({}));
     assert_eq!(view["isError"], false);
     let old = serde_json::from_str::<Value>(view["content"][0]["text"].as_str().unwrap()).unwrap()
@@ -586,6 +629,12 @@ pub(super) async fn exercise(
         assert_eq!(v["isError"], false, "{v}");
         serde_json::from_str(v["content"][0]["text"].as_str().unwrap()).unwrap()
     };
+    let brief = parse(call("prepare_feedback",json!({"kind":"group"})));
+    let file = parse(call("save_report",json!({})));
+    assert!(file["path"].as_str().unwrap().starts_with(r"%LOCALAPPDATA%\nekodrop\reports\"));
+    assert!(file["report"].as_str().unwrap().contains("本次会话的操作和结果"));
+    assert!(brief["next"].as_str().unwrap().contains("1137780084"));
+    assert!(parse(call("diagnose",json!({})))["initial_analysis"]["check"].is_string());
     let params = json!({"protocol":"localsend"});
     let patch = json!({"protocol":"localsend","values":{"fileRead":87,"receiveCopy":43}});
     assert_eq!(call("buffer_trial", patch.clone())["isError"], true);

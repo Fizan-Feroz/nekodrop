@@ -38,7 +38,15 @@ Use `buffer_status` with a running protocol (airdrop, localsend, quickshare, mta
 
 Install adapter experiments from the store or open a local `.nekoexp` file. Matching switches appear under Card & advanced → Experimental. Toggle a feature, review the linked settings and save. [Package structure](Experiments).
 
+## Troubleshooting and reports
+
+Start with `diagnose`. Match the incident to the protocol, direction, time and stage. Explain what happened, a likely cause and one check. Stop if resolved. Otherwise show the copyable `prepare_feedback` report in chat first.
+
+If you prefer not to use GitHub, ask for a group report. Copy the detailed text from chat to the nekodrop QQ user group **1137780084**. With write access, `save_report` saves a diagnostic snapshot under `%LOCALAPPDATA%\nekodrop\reports`. Press Win+R, paste the returned path, press Enter, then Ctrl+A and Ctrl+C. Paste the text into the group with your reproduction steps.
+
 ## Issues and PRs
+
+For GitHub users, suggest an existing thread, a bug report, a new adapter request or a tested fix PR. Draft a comment or a title and filled-in template, and provide the link.
 
 Use `audit` to review the last 32 write requests. Start with `prepare_feedback` and use `pr_reference` to match the merge SHA and format the original author mention. Load `report-regression` and use the client's GitHub connection or gh. Search existing issues, collect reproduction steps, identify the introducing commit and mention the original PR author on confirmed regressions. Review the body, evidence and mentions before posting.
 
