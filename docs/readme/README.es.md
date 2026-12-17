@@ -4,6 +4,8 @@
 
 <h1 align="center">nekodrop</h1>
 
+<p align="center"><a href="../wiki/MCP-en.md">MCP</a></p>
+
 <p align="center">
   <b>AirDrop nativo en Windows usando la tarjeta Wi-Fi integrada de tu portátil sin perder Internet —<br>además de OPPO Share, Xiaomi Share, Google Quick Share, Huawei Share, LocalSend y retransmisión inter-ecosistema por reglas.</b><br>
   Sin adaptador USB, sin desactivar Secure Boot, sin máquina virtual Linux y sin Mac.
@@ -69,7 +71,7 @@
 | **LocalSend** (v2, experimental) | Android · iOS · macOS · Windows · Linux | Requiere LocalSend | Alternativa universal en LAN con certificados TLS mutuos, compartiendo el mismo radar e interfaz que AirDrop (opcional) |
 | **Retransmisión por reglas** (con diagrama de flujo) | Cualquier par AirDrop ⇄ OPPO Share ⇄ LocalSend | — | Convierte tu PC Windows en un puente local sin configuración: define reglas unidireccionales o bidireccionales por dispositivo; solo las fuentes autorizadas se aceptan y reenvían automáticamente (Quick Share y Huawei Share aún no incluidos) |
 
-## Nuevo frontend nativo en Rust + GPUI (v3.4.0 estable)
+## Nuevo frontend nativo en Rust + GPUI (v3.5.0 estable)
 
 Desde `v3.3.0`, nekodrop **deja atrás el antiguo cliente C# WPF y el runtime .NET** con una interfaz de escritorio reescrita desde cero en **Rust + GPUI**:
 
@@ -78,7 +80,7 @@ Desde `v3.3.0`, nekodrop **deja atrás el antiguo cliente C# WPF y el runtime .N
 - **Materiales Windows Fluent y barra lateral unificada:** soporte nativo de **Mica / Mica Alt / Acrylic** (respetando transparencia y Alto Contraste), cambio instantáneo Sistema / Oscuro / Claro, ajuste en vivo del radio de tarjetas y paquetes de temas. Inicio y Ajustes comparten una ventana expandible fluida con vistas Radar / Lista / Cuadrícula y modo «Finder».
 - **Notificaciones enriquecidas de Windows:** vistas previas para fotos, portadas de vídeo y títulos/miniaturas para enlaces de Bilibili (`b23.tv`) y YouTube, con acciones directas para aceptar, rechazar, abrir o copiar.
 
-> La versión estable actual es **v3.4.0**. Instálala sobre la anterior para conservar ajustes, cuentas, historial y complementos. El cliente WPF sigue disponible en [v3.2.0](https://github.com/zheznanohana/nekodrop/releases/tag/v3.2.0).
+> La versión estable actual es **v3.5.0**. Instálala sobre la anterior para conservar ajustes, cuentas, historial y complementos. El cliente WPF sigue disponible en [v3.2.0](https://github.com/zheznanohana/nekodrop/releases/tag/v3.2.0).
 
 ## Características principales
 

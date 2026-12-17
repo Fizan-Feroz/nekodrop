@@ -3,7 +3,7 @@
 ; needed), the user-mode radios, awdld + Wintun, the native Rust AirDrop engine
 ; (nekodrop-airdrop.exe), native Rust protocol workers, the register-proxy
 ; driver, TAP-Windows, firewall rules and the service.
-#define AppVersion "3.4.0"
+#define AppVersion "3.5.0"
 
 [Setup]
 AppId={{6C1F2E7A-4B8E-4E57-9C61-5E2B1D0A9F31}
@@ -43,6 +43,9 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "uk"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 
 [CustomMessages]
+Mcp=AI assistant (MCP)
+zh.Mcp=AI 助手 (MCP)
+zht.Mcp=AI 助手 (MCP)
 ServiceDisabled=nekodrop was updated. AirDrop is paused because its Windows service is disabled.%n%nTo use it again, set nekodrop AirDrop to Automatic and start it in Windows Services.
 zh.ServiceDisabled=nekodrop 已更新。Windows 服务仍处于禁用状态，AirDrop 暂停使用。%n%n如需恢复，请在 Windows「服务」中把 nekodrop AirDrop 的启动类型改为「自动」并启动。
 zht.ServiceDisabled=nekodrop 已更新。Windows 服務仍處於停用狀態，AirDrop 暫停使用。%n%n如需恢復，請在 Windows「服務」中把 nekodrop AirDrop 的啟動類型改為「自動」並啟動。
@@ -95,13 +98,17 @@ uk.ClashEgress=Стежити за Wi-Fi nekodrop у клієнтах Clash (д�
 uk.ServiceDisabled=nekodrop оновлено. AirDrop призупинено, бо його службу Windows вимкнено.%n%nЩоб знову користуватися ним, установіть для служби nekodrop AirDrop тип запуску «Автоматично» і запустіть її в «Службах» Windows.
 
 [Tasks]
+#ifndef WpfRollback
+Name: "mcp"; Description: "{cm:Mcp}"
+#endif
 Name: "desktop"; Description: "{cm:Desktop}"
 
 [Files]
 #ifdef WpfRollback
 Source: "..\build\stage-wpf\*"; DestDir: "{tmp}\nekodrop-stage"; Flags: recursesubdirs ignoreversion deleteafterinstall
 #else
-Source: "..\build\stage\*"; DestDir: "{tmp}\nekodrop-stage"; Flags: recursesubdirs ignoreversion deleteafterinstall
+Source: "..\build\stage\nekodrop-mcp.exe"; DestDir: "{tmp}\nekodrop-stage"; Tasks: mcp; Flags: ignoreversion deleteafterinstall
+Source: "..\build\stage\*"; Excludes: "nekodrop-mcp.exe"; DestDir: "{tmp}\nekodrop-stage"; Flags: recursesubdirs ignoreversion deleteafterinstall
 #endif
 
 [Icons]

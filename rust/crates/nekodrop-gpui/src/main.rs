@@ -751,7 +751,7 @@ fn main() {
             ui.state.error = e
         }
         if !background || cx.windows().is_empty() {
-            ui.open(ui.page, cx);
+            if ui.demo && args.iter().any(|a|a=="--mcp-page"){if args.iter().any(|a|a=="--mcp-active"){ui.state.mcp.enabled=true;ui.state.mcp.write=true;}ui.open_tab(Settings,Some(8),cx)}else{ui.open(ui.page, cx);}
             cx.activate(true);
         }
     });
@@ -768,6 +768,7 @@ mod commands;
 mod finder;
 mod input;
 mod live;
+mod mcp;
 mod motion;
 mod nearby;
 mod preferences;

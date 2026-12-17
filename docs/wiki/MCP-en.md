@@ -1,0 +1,38 @@
+# AI assistant · MCP
+
+[简体中文](MCP) · English
+
+Select **AI assistant (MCP)** during setup. Open the lightning bolt in nekodrop, enable MCP and copy the setup prompt into your AI client. Alternatively merge the JSON entry into its server list. For Codex, use the actual executable path from the page:
+
+```toml
+[mcp_servers.nekodrop]
+command = 'C:\Program Files\nekodrop\nekodrop-mcp.exe'
+args = ["--stdio"]
+```
+
+## Access
+
+Access starts off each launch. Enable read access, then call `overview` to check the version, service and radio. **Allow changes** lasts 30 minutes. Radio trials have their own switch. Changes to access take effect immediately. Run setup again and uncheck the component to remove it.
+
+## Troubleshooting
+
+- Ask “Why can't my phone see my computer?” Use `diagnose` and `wiki_search`. Read the bundled Wiki offline through `nekodrop://wiki/slug`.
+- `repair_discovery` requests a radio wake retry. Check discovery and perform a transfer. Use `set_speed_display` to toggle speed display and `undo` to restore its previous value.
+- Retrieve a repository skill or agent using `workflow` or MCP Prompts: `fix-nekodrop`, `add-wifi-card`, `wifi-card-adapter`, `throughput`, `field-testing`, `report-regression`. In a checkout, clients with delegation support can hand off work to the adapter agent.
+
+## Measuring transfers
+
+Use `test_begin` and `test_results` on the same connection. Test one device pair at a time.
+
+- **peer:** start on both computers. Transfer one sample in each direction, compare stages and byte counts and verify both SHA-256 hashes.
+- **phone:** send a sample to the computer and back. Ask the user to open and verify it on the other device. Keep user confirmation separate from the local trace.
+
+## Tuning
+
+Save `profile_export`. Measure three or more baseline runs. Hold direction, device, distance and file size constant. From `overview`, choose one supported option (highThroughput, coexPlan or dataPlaneAccel). When idle, call `trial_start` with that key, current boolean baseline and lost_windows. Wait for radioTrial and radio readiness, then repeat the measurements. Compare median speeds with `compare_runs`. Repeat incomplete windows. End with `trial_stop` or let the service restore normal settings after 120 seconds. A 120-second cooldown follows. Save your preferred option in Card & advanced.
+
+## Issues and PRs
+
+Load `report-regression` and use the client's GitHub connection or gh. Search existing issues, collect reproduction steps, identify the introducing commit and mention the original PR author on confirmed regressions. Review the body, evidence and mentions before posting.
+
+The local bridge uses stdio and Windows named pipes. Diagnostics include card model, protocols, stages and counters. Local paths, filenames, SSIDs and credentials stay out of these results. Cloud clients may send results to their model provider.

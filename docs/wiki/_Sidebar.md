@@ -1,6 +1,7 @@
 ### 简体中文
 
 - [首页](Home)
+- [AI 助手 · MCP](MCP)
 - [支持的网卡](Supported-Cards)
 - [安装](Installation)
 - [收发文件](Sending-and-Receiving)
@@ -24,6 +25,7 @@
 - [How it works](How-It-Works-en)
 - [Apple ID and Contacts Only](Apple-ID-Contacts-Only-en)
 - [Android and LocalSend](Android-and-LocalSend-en)
+- [AI assistant · MCP](MCP-en)
 - [Plugins, store and themes](Plugins-Store-and-Themes-en)
 - [FAQ and troubleshooting](FAQ-and-Troubleshooting-en)
 - [Diagnostics and feedback](Diagnostics-and-Feedback-en)

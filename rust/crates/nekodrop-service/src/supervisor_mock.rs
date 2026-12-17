@@ -318,6 +318,25 @@ fn awdl_ipv6_is_mended_once() {
     assert_eq!(count("repair-ipv6"), 1);
 }
 #[cfg_attr(test, test)]
+fn mcp_radio_trial() {
+    for disconnect in [true, false] {
+        let (s, h, t) = setup(ServiceConfig::default(), ChipKind::Iwx);
+        boot(&s, &h, t);
+        h.line("ready on channel 6");
+        s.tick(t + sec(2));
+        let baseline = s.lock().config.high_throughput;
+        let req = json!({"do":"radio-trial","key":"highThroughput","on":!baseline});
+        s.dispatch(17, &req, t + sec(3));
+        assert_eq!(s.lock().launch_config().high_throughput, !baseline);
+        assert_eq!(s.lock().config.high_throughput, baseline);
+        s.on_client_disconnect(18);
+        assert!(s.lock().trial.is_some());
+        if disconnect { s.on_client_disconnect(17); } else { s.tick(t + sec(124)); }
+        assert_eq!(s.lock().launch_config().high_throughput, baseline);
+        assert!(s.lock().trial.is_none());
+    }
+}
+#[cfg_attr(test, test)]
 fn concurrent() {
     let (s, h, t) = setup(ServiceConfig::default(), ChipKind::Iwx);
     assert!(s.lock().rt.down.is_some());
@@ -777,7 +796,7 @@ fn control_contract() {
     assert_eq!(reply[0], json!({"event":"card-manual","error":""}));
     assert_eq!(s.snapshot()["manualModel"], "mt7922");
     let snapshot = s.snapshot();
-    let expected="event radio mode modeChanging stationRetained effectiveMode channel country fastUnlock coexPlan pinChannel highThroughput dataPlaneAccel stationWifi6 supportedOptions keepWindowsMac quickReleaseOnDemand idleSeconds card manualCard manualModel wifi stationTapId detail deaf ssid scanning wifiError concurrentFallback networks known";
+    let expected="event radio mode modeChanging stationRetained effectiveMode channel country fastUnlock coexPlan pinChannel highThroughput dataPlaneAccel stationWifi6 radioTrial supportedOptions keepWindowsMac quickReleaseOnDemand idleSeconds card manualCard manualModel wifi stationTapId detail deaf ssid scanning wifiError concurrentFallback networks known";
     assert_eq!(
         snapshot.as_object().unwrap().len(),
         expected.split_whitespace().count()

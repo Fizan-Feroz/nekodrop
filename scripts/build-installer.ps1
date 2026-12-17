@@ -192,7 +192,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Rust nekodrop-cli self-test failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Rust nekodrop-cli manifest verification failed' }
 } else {
   $release = if ($CiRust) { "$repo\build\ci-client" } else { "$repo\rust\target\release" }
-  foreach ($binary in 'nekodrop-engine.exe','nekodrop-plugin-host.exe','nekodrop-huaweishare.exe') {
+  foreach ($binary in 'nekodrop-engine.exe','nekodrop-mcp.exe','nekodrop-plugin-host.exe','nekodrop-huaweishare.exe') {
     Copy-Item -LiteralPath "$release\$binary" -Destination $stage -Force
   }
   Copy-Item "$release\nekodrop-gpui.exe" "$stage\nekodrop.exe" -Force

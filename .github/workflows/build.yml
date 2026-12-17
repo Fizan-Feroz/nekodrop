@@ -206,6 +206,7 @@ jobs:
           if-no-files-found: error
           path: |
             rust/target/release/nekodrop-gpui.exe
+            rust/target/release/nekodrop-mcp.exe
             rust/target/release/nekodrop-engine.exe
             rust/target/release/nekodrop-plugin-host.exe
             rust/target/release/nekodrop-huaweishare.exe

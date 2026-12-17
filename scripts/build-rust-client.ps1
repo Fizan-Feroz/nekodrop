@@ -10,7 +10,7 @@ try {
   $buildArgs = @('build','--release','--locked','--workspace')
   if ($wpf) { $buildArgs += @('--exclude','nekodrop-desktop','--exclude','nekodrop-plugin-host') }
   else {
-    $buildArgs = @('build','--release','--locked','-p','nekodrop-gpui','-p','nekodrop-engine',
+    $buildArgs = @('build','--release','--locked','-p','nekodrop-gpui','-p','nekodrop-mcp','-p','nekodrop-engine',
                    '-p','nekodrop-plugin-host','-p','nekodrop-huaweishare','-p','nekodrop-flclash-shim')
   }
   & $cargo @buildArgs

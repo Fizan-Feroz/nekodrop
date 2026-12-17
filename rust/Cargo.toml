@@ -4,6 +4,7 @@ members = [
     "crates/nekodrop-engine",
     "crates/nekodrop-flclash-shim",
     "crates/nekodrop-gpui",
+    "crates/nekodrop-mcp",
     "crates/nekodrop-mta",
     "crates/nekodrop-xiaomi",
     "crates/nekodrop-huaweishare",

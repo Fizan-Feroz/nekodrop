@@ -5,6 +5,7 @@ edition = "2024"
 license.workspace = true
 
 [dependencies]
+nekodrop-mcp = { path = "../nekodrop-mcp" }
 raw-window-handle = "0.6"
 gpui = {version = "0.2.2", default-features = false}
 nekodrop-core.workspace = true

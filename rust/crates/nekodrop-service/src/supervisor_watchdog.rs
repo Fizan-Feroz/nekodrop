@@ -472,6 +472,7 @@ impl Supervisor {
                             && s.rt.wanted
                             && s.tx_stall.observe(*sub, *done, tx_failed.unwrap_or(0), now)
                         {
+                            s.stop_trial(now);
                             if ch > 14
                                 && s.config.ax201_sof_narrow_149.is_none()
                                 && s.rt.card.as_ref().is_some_and(|c| {
@@ -562,6 +563,15 @@ impl Supervisor {
         }));
     }
     pub fn tick(&self, now: Instant) {
+        {
+            let mut s = self.lock();
+            if let Some((_, until, _, _)) = s.trial {
+                if now >= until || s.state == RadioState::Error || s.rx_deaf.is_deaf()
+                    || !s.concurrent_fallback.is_empty() || s.config.card_off_bus {
+                    s.stop_trial(now);
+                }
+            }
+        }
         let _gate = self.worker.lock().unwrap_or_else(|e| e.into_inner());
         let before = self.snapshot();
         for output in self.hw.output() {

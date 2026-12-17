@@ -272,6 +272,7 @@ impl Ui {
             4 => return self.modules(cx),
             5 => return self.store(cx),
             6 => return self.hardware_page(cx),
+            8 => return self.mcp_page(cx),
             7 => {
                 let mut top = 16.;
                 list = self.about_header(list, &mut top, win, cx);

@@ -4,6 +4,8 @@
 
 <h1 align="center">nekodrop</h1>
 
+<p align="center"><a href="../wiki/MCP-en.md">MCP</a></p>
+
 <p align="center">
   <b>用筆電內建無線網卡在 Windows 上原生收發 AirDrop，Wi-Fi 照常上網；<br>同時打通OPPO 互傳、小米互傳、Google Quick Share、華為分享、LocalSend 與跨生態規則中繼。</b><br>
   不需要 USB 網卡，不需要關閉安全啟動，不需要 Linux 虛擬機，也不需要 Mac。
@@ -69,7 +71,7 @@
 | **LocalSend**（v2，實驗性） | Android · iOS · macOS · Windows · Linux | 需對端安裝 LocalSend | 同區域網路全平台備援，支援雙向 TLS 用戶端憑證，與 AirDrop 共用同一套雷達與傳送介面（預設關閉） |
 | **跨生態規則中繼**（視覺化流向圖） | AirDrop ⇄ OPPO 互傳 ⇄ LocalSend 任意組合 | — | 將 Windows 電腦作為本機零設定橋接中繼站：依裝置設定單向/雙向轉發規則，僅規則內來源自動接收並無縫轉發（Quick Share 與華為分享暫不參與中繼） |
 
-## 全新 Rust + GPUI 原生前端（v3.4.0 穩定版）
+## 全新 Rust + GPUI 原生前端（v3.5.0 穩定版）
 
 自 `v3.3.0` 起，nekodrop **告別了舊版 C# WPF 與 .NET 執行環境**，整套桌面前端以 **Rust + GPUI** 從零重寫：
 
@@ -78,7 +80,7 @@
 - **Windows Fluent 質感與一體化側欄互動**：原生支援 **Mica / Mica Alt / Acrylic** 磨砂與雲母背景（尊重系統透明與高對比設定），支援跟隨系統 / 深色 / 淺色一鍵切換、卡片圓角即時調節與自訂主題包；首頁與設定合而為一，側欄展開自動靠邊避讓工作列並帶非線性過渡動效，提供雷達 / 清單 / 格狀與「完全模仿 Finder」檢視。
 - **富媒體系統通知**：接收照片直接顯示預覽、影片自動擷取封面，B 站（含 `b23.tv`）與 YouTube 連結自動抓取標題與封面，在通知欄內即可一鍵接受、拒絕、開啟或複製。
 
-> 目前穩定版為 **v3.4.0**。直接覆蓋安裝即可保留設定、帳號、歷史紀錄與外掛。舊版 WPF 用戶端仍可從 [v3.2.0](https://github.com/zheznanohana/nekodrop/releases/tag/v3.2.0) 下載。
+> 目前穩定版為 **v3.5.0**。直接覆蓋安裝即可保留設定、帳號、歷史紀錄與外掛。舊版 WPF 用戶端仍可從 [v3.2.0](https://github.com/zheznanohana/nekodrop/releases/tag/v3.2.0) 下載。
 
 ## 核心亮點
 

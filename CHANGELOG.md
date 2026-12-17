@@ -1,8 +1,26 @@
 # Changelog / 更新日志
 
 > Release channels / 发布通道：
-> - **Stable（稳定版 / Latest）**：长期保留、经过稳定基线锁定的版本。当前稳定版为 **`v3.4.0`**（首个稳定基线为 `v0.1.22`）。
+> - **Stable（稳定版 / Latest）**：长期保留、经过稳定基线锁定的版本。当前稳定版为 **`v3.5.0`**（首个稳定基线为 `v0.1.22`）。
 > - **Preview（预览版 / Pre-release）**：持续迭代的预览版（客户端默认也会收到；取消勾选「包括预览版」就只收稳定版）；GitHub Releases 保留最新 5 个非稳定版（预览版、测试版），稳定版从 v2.8.0 起保留（已撤回的版本除外），历史 Git Tag 全部保留。
+
+---
+
+## v3.5.0 (Stable / 稳定版)
+
+### AI 助手 · MCP
+
+- 安装程序新增可选 Rust MCP 组件。侧栏打开 AI 助手，复制提示词或 JSON 即可连接本地客户端。读取、限时写入和网卡试验分别控制。
+- 诊断支持查看协议、无线电和传输阶段，搜索随版本发布的中英文 Wiki，调用排障与网卡适配工作流。
+- 新增双端对测和手机实测流程、配置导出与速度中位数对比。服务在试验结束后恢复原网卡参数。
+- [使用指南](https://github.com/zheznanohana/nekodrop/wiki/MCP)
+
+### AI assistant · MCP
+
+- Optional Rust MCP bridge with native setup, read access, timed changes and a separate radio trial switch.
+- Inspect live protocols, radio state and transfer stages. Search the bundled Wiki and load troubleshooting and Wi-Fi adapter workflows.
+- Compare two-PC and phone-assisted transfers, export a radio profile and measure temporary settings with automatic restoration.
+- [Setup and testing](https://github.com/zheznanohana/nekodrop/wiki/MCP-en)
 
 ---
 

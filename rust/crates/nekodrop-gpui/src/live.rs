@@ -17,6 +17,7 @@ mod transfers;
 #[path="../../nekodrop-desktop/src/desktop/accounts.rs"]
 mod accounts;
 mod options;
+pub(super) mod mcp;
 mod plugins {
     include!("../../nekodrop-desktop/src/desktop/plugins_shared.rs");
 }
@@ -50,6 +51,7 @@ struct Desktop {
 
 #[derive(Clone, Default)]
 pub struct Snapshot {
+    pub mcp: mcp::Status,
     pub bars: Vec<Value>,
     pub peer_menu: Value,
     pub tray_groups: Vec<nekodrop_win_shell::contract::ShellPluginMenuGroup>,
@@ -171,6 +173,8 @@ impl Desktop {
     }
 }
 pub enum Action {
+    Mcp(bool, bool),
+    McpTune(bool),
     PluginAction(Value),
     PluginAnswer(Value),
     Request(&'static str, Value, tokio::sync::oneshot::Sender<Reply>),
@@ -555,6 +559,7 @@ async fn run(
         Duration::from_secs(6 * 3600),
     );
     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut access = mcp::Access::default();
     enum Input {
         Identity(bool,bool,bool),
         Updated(String, Option<updater::Release>),
@@ -580,6 +585,12 @@ async fn run(
                      }));
                      continue;
                  },
+                 call=access.next()=>{
+                    if let Some(call)=call { access.answer(call,&mut s,&d,&recent,tr.has_air_work()); }
+                    else { access.restore(&d);access.configure(&mut s.mcp,false,false);s.mcp.failed=true; }
+                    dirty=true;
+                    continue;
+                 }
                  cmd=rx.recv()=>Input::Command(cmd),
                  Some(event)=identity_rx.recv()=>event,
                  Some(event)=updates.recv()=>event,
@@ -636,6 +647,14 @@ async fn run(
                 dirty = true;
                 s.error.clear();
                 match cmd {
+                    Action::Mcp(on,write)=>{
+                        if !on || !write {access.restore(&d);}
+                        access.configure(&mut s.mcp,on,write);
+                    }
+                    Action::McpTune(tune)=>{
+                        s.mcp.tune=s.mcp.write && tune;
+                        if !s.mcp.tune {access.restore(&d);}
+                    }
                     Action::Stop => break,
                     Action::Request("hardware_options",args,tx)=>{
                         let result=(||->Reply{
@@ -944,6 +963,7 @@ async fn run(
                 Ok(v) => match v["event"].as_str().unwrap_or("") {
                     "protocol.log" if v["protocol"] == "airdrop" => {
                         if let Some(line) = v["data"]["line"].as_str().filter(|line| speed_metric(line)) {
+                            if s.mcp.enabled {access.sample(line,&s.wifi);}
                             let file = d.core.paths().settings.with_file_name("airdrop-speed.log");
                             let line = format!("{} {} mta={} quickshare={}\n",
                                 nekodrop_core::APP_VERSION, line, settings.mta_on, settings.quick_share_on);
@@ -1079,6 +1099,7 @@ async fn run(
                 },
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 Err(_) => {
+                    access.gap(&d);
                     s.error = "传输事件队列已满，请检查传输历史".into();
                     history = true;
                     dirty = true
@@ -1149,6 +1170,8 @@ async fn run(
                     }
                 }
                 if counter % 25 == 1 {
+                    dirty |= access.expire(&mut s.mcp);
+                    if !s.mcp.tune{access.restore(&d);}
                     let system = crate::skin::system();
                     let materials = crate::material::supported();
                     let reduced_motion=!crate::motion::enabled();
@@ -1382,6 +1405,15 @@ fn loopback() {
             }
         });
         let actor = tokio::spawn(async move { run(core, rx, &out, events).await });
+        let bridge=if std::env::var_os("NEKODROP_MCP_LOOPBACK").is_some() {
+            let (ready,started)=tokio::sync::oneshot::channel();
+            let (done,finish)=tokio::sync::oneshot::channel();
+            let commands=tx.clone();
+            let state=observer.clone();
+            let task=tokio::spawn(async move {mcp::exercise(&commands,&state,ready,finish).await});
+            started.await.unwrap();
+            Some((done,task))
+        }else{None};
         tx.send(Action::Look(true, true)).unwrap();
         let result = tokio::time::timeout(Duration::from_secs(20), async {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1494,6 +1526,7 @@ fn loopback() {
             server.abort()
         })
         .await;
+        if let Some((done,task))=bridge {done.send(()).unwrap();task.await.unwrap();}
         tx.send(Action::Stop).unwrap();
         actor.await.unwrap().unwrap();
         let s = observer.lock().unwrap();

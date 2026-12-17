@@ -4,6 +4,8 @@
 
 <h1 align="center">nekodrop</h1>
 
+<p align="center"><a href="../wiki/MCP-en.md">MCP</a></p>
+
 <p align="center">
   <b>ノートPCの内蔵 Wi-Fi カードを使って Windows でネイティブ AirDrop を送受信（Wi-Fi 接続も維持）—<br>さらに OPPO Share、Xiaomi Share、Google Quick Share、Huawei Share、LocalSend、ルールベースのクロスエコシステム中継にも対応。</b><br>
   外付け USB アダプタ不要、セキュアブート無効化不要、Linux VM 不要、Mac 不要。
@@ -69,7 +71,7 @@
 | **LocalSend**（v2、実験的） | Android · iOS · macOS · Windows · Linux | 相手に LocalSend が必要 | 相互 TLS クライアント証明書対応の汎用 LAN フォールバック。AirDrop と同じレーダー・送信 UI を共有（オプトイン） |
 | **ルールベース・クロスエコシステム中継**（フロー図付き） | AirDrop ⇄ OPPO Share ⇄ LocalSend の任意組み合わせ | — | Windows PC をローカルのゼロ設定ブリッジに：デバイスごとに片方向/双方向ルールを設定し、一致する送信元のみ自動受信してシームレス中継（Quick Share と Huawei Share は現時点で中継対象外） |
 
-## 新世代 Rust + GPUI ネイティブフロントエンド（v3.4.0 安定版）
+## 新世代 Rust + GPUI ネイティブフロントエンド（v3.5.0 安定版）
 
 `v3.3.0` より、nekodrop は**従来の C# WPF クライアントと .NET ランタイムを廃止**し、デスクトップフロントエンドを **Rust + GPUI** で一から書き直しました：
 
@@ -78,7 +80,7 @@
 - **Windows Fluent 質感と統合サイドバー UI**：**Mica / Mica Alt / Acrylic** をネイティブサポート（システムの透明度・ハイコントラスト設定に追従）。システム連動 / ダーク / ライト切替、角丸のリアルタイム調整、テーマパックに対応し、ホームと設定を 1 つの伸縮サイドバーウィンドウに統合。レーダー / リスト / グリッドに加え「Finder 風」AirDrop ビューも備えます。
 - **リッチな Windows 通知**：写真プレビュー、動画サムネイル、Bilibili（`b23.tv` 含む）・YouTube リンクのタイトル＆サムネイル取得に対応し、通知から直接承諾・拒否・開く・コピーが行えます。
 
-> 現在の安定版は **v3.4.0** です。上書きインストールで設定・アカウント・履歴・プラグインを引き継げます。旧 WPF 版は [v3.2.0](https://github.com/zheznanohana/nekodrop/releases/tag/v3.2.0) からダウンロードできます。
+> 現在の安定版は **v3.5.0** です。上書きインストールで設定・アカウント・履歴・プラグインを引き継げます。旧 WPF 版は [v3.2.0](https://github.com/zheznanohana/nekodrop/releases/tag/v3.2.0) からダウンロードできます。
 
 ## 主な特徴
 

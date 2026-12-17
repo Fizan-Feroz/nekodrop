@@ -4337,6 +4337,7 @@ dependencies = [
  "nekodrop-contracts",
  "nekodrop-core",
  "nekodrop-localsend",
+ "nekodrop-mcp",
  "nekodrop-media",
  "nekodrop-transfer",
  "nekodrop-win-platform",
@@ -4395,6 +4396,14 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "uuid",
+]
+
+[[package]]
+name = "nekodrop-mcp"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

@@ -1,0 +1,489 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! The desktop actor owns the permission gate. Each connection carries one
+//! request, never a permission; revocation drops queued calls with the receiver.
+use super::{Desktop, Snapshot, TransferTrace};
+use nekodrop_mcp::{LIMIT, check_peer, endpoint};
+use serde_json::{Value, json};
+use std::{
+    io,
+    os::windows::io::AsRawHandle,
+    time::{Duration, Instant},
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::windows::named_pipe::{NamedPipeServer, ServerOptions},
+    sync::{mpsc, oneshot},
+    time::timeout,
+};
+
+type Call = (Value, oneshot::Sender<Value>);
+#[derive(Default)]
+pub(super) struct Access {
+    listener: Option<(
+        tokio::task::JoinHandle<io::Result<()>>,
+        mpsc::Receiver<Call>,
+    )>,
+    until: Option<Instant>,
+    undo: Option<(bool, bool)>,
+    dropped: u64,
+    samples: std::collections::VecDeque<Value>,
+    trial_requested: bool,
+}
+#[derive(Clone, Default)]
+pub struct Status {
+    pub enabled: bool,
+    pub write: bool,
+    pub tune: bool,
+    pub failed: bool,
+    pub calls: u64,
+    pub changes: u64,
+}
+fn open() -> io::Result<NamedPipeServer> {
+    ServerOptions::new()
+        .first_pipe_instance(true)
+        .reject_remote_clients(true)
+        .create(endpoint()?)
+}
+async fn serve(mut pipe: NamedPipeServer, tx: mpsc::Sender<Call>) -> io::Result<()> {
+    loop {
+        pipe.connect().await?;
+        let _ = timeout(Duration::from_secs(4), async {
+            check_peer(pipe.as_raw_handle(), true)?;
+            let len = pipe.read_u32_le().await?;
+            if u64::from(len) > LIMIT {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            let mut payload = vec![0; len as usize];
+            pipe.read_exact(&mut payload).await?;
+            let call = serde_json::from_slice(&payload)?;
+            let (reply, rx) = oneshot::channel();
+            tx.send((call, reply))
+                .await
+                .map_err(|_| io::ErrorKind::BrokenPipe)?;
+            let data = serde_json::to_vec(&rx.await.map_err(|_| io::ErrorKind::BrokenPipe)?)?;
+            pipe.write_u32_le(data.len() as u32).await?;
+            pipe.write_all(&data).await?;
+            // Windows discards unread bytes at DisconnectNamedPipe.
+            let _ = pipe.read_u8().await;
+            Ok::<_, io::Error>(())
+        })
+        .await;
+        pipe.disconnect()?;
+    }
+}
+impl Drop for Access {
+    fn drop(&mut self) {
+        if let Some((t, _)) = self.listener.take() {
+            t.abort();
+        }
+    }
+}
+impl Access {
+    pub(super) fn restore(&mut self, d: &Desktop) {
+        if self.trial_requested
+            && d.core.service_link().is_some_and(|l| {
+                l.is_connected() && l.try_send_command(json!({"do":"radio-trial","stop":true}))
+            })
+        {
+            self.trial_requested = false;
+        }
+    }
+    pub(super) fn gap(&mut self, d: &Desktop) {
+        self.dropped += 1;
+        self.samples.clear();
+        self.restore(d);
+    }
+    pub(super) fn sample(&mut self, line: &str, frame: &Value) {
+        let Some((direction, rate)) = (if line.contains("AirDrop TX bytes=") {
+            Some(("tx", "total_MiB_s"))
+        } else if line.contains("AirDrop RX bytes=") {
+            Some(("rx", "receive_MiB_s"))
+        } else {
+            None
+        }) else {
+            return;
+        };
+        let field = |name: &str| {
+            line.split_ascii_whitespace()
+                .find_map(|v| v.split_once('=').filter(|p| p.0 == name).map(|p| p.1))
+        };
+        let Some(bytes) = field("bytes").and_then(|n| n.parse::<u64>().ok()) else {
+            return;
+        };
+        let Some(speed) = field(rate)
+            .and_then(|n| n.parse::<f64>().ok())
+            .filter(|s| s.is_finite() && *s > 0.)
+        else {
+            return;
+        };
+        if self.samples.len() == 32 {
+            self.samples.pop_front();
+        }
+        self.samples.push_back(json!({"timestamp":now(),"bytes":bytes,"direction":direction,"MiB_s":speed,"trial":frame["radioTrial"]}));
+    }
+    pub(super) async fn next(&mut self) -> Option<Call> {
+        match &mut self.listener {
+            Some((_, rx)) => rx.recv().await,
+            None => std::future::pending().await,
+        }
+    }
+    pub(super) fn configure(&mut self, state: &mut Status, on: bool, write: bool) {
+        if !on {
+            if let Some((t, _)) = self.listener.take() {
+                t.abort();
+            }
+            self.until = None;
+            self.samples.clear();
+            self.undo = None;
+            *state = Status::default();
+            return;
+        }
+        if self.listener.is_none() {
+            if !nekodrop_mcp::plugin().is_ok_and(|p| p.is_file()) {
+                state.failed = true;
+                return;
+            }
+            let Ok(pipe) = open() else {
+                state.failed = true;
+                return;
+            };
+            let (tx, rx) = mpsc::channel(1);
+            self.listener = Some((tokio::spawn(serve(pipe, tx)), rx));
+        }
+        self.until = (state.enabled && write).then(|| Instant::now() + Duration::from_secs(1800));
+        state.enabled = true;
+        state.failed = false;
+        state.write = self.until.is_some();
+        if !state.write {
+            state.tune = false;
+        }
+    }
+    pub(super) fn expire(&mut self, s: &mut Status) -> bool {
+        if self.until.is_some_and(|end| Instant::now() >= end) {
+            self.until = None;
+            s.write = false;
+            s.tune = false;
+            true
+        } else {
+            false
+        }
+    }
+    pub(super) fn answer(
+        &mut self,
+        call: Call,
+        s: &mut Snapshot,
+        d: &Desktop,
+        trace: &TransferTrace,
+        busy: bool,
+    ) {
+        let (req, reply) = call;
+        if reply.is_closed() {
+            return;
+        }
+        self.expire(&mut s.mcp);
+        let result = match self.route(&req, s, d, trace, busy) {
+            Ok(result) => result,
+            Err(reason) => json!({"error":reason}),
+        };
+        s.mcp.calls += 1;
+        let _ = reply.send(result);
+    }
+    fn route(
+        &mut self,
+        req: &Value,
+        s: &mut Snapshot,
+        d: &Desktop,
+        trace: &TransferTrace,
+        busy: bool,
+    ) -> Result<Value, &'static str> {
+        let action = req["name"].as_str().ok_or("invalid_request")?;
+        let args = &req["arguments"];
+        let write = self.until.is_some_and(|t| Instant::now() < t);
+        authorize(action, s.mcp.enabled, write)?;
+        let settings = d.core.settings().map_err(|_| "settings_unavailable")?;
+        match action {
+            "access" => Ok(json!({"write":write})),
+            "overview" => Ok(
+                json!({"version":nekodrop_core::APP_VERSION,"online":s.online,
+                "active_protocols":s.protocols.iter().filter(|p|matches!(p.as_str(),"airdrop"|"mta"|"xiaomi"|"xiaomi-lyra"|"huaweishare"|"quickshare"|"localsend")).collect::<Vec<_>>(),
+                "device_count":s.devices.len(),"service_connected":d.core.service_link().is_some_and(|l|l.is_connected()),
+                "error_present":!s.error.is_empty(),"radio":radio(&s.wifi),
+                "show_transfer_speed":settings.show_transfer_speed,"write":write,
+                "unix_ms":now(),"lost_windows":self.dropped,"trial_allowed":s.mcp.tune,"samples":self.samples,"busy":busy,
+                "trace":trace.entries.iter().rev().take(32).collect::<Vec<_>>() }),
+            ),
+            "repair_discovery" => {
+                if busy || s.wifi["modeChanging"] == true {
+                    return Err("busy");
+                }
+                if !d.core.service_link().is_some_and(|l| {
+                    l.is_connected()
+                        && l.try_send_command(json!({"do":"wake","retry":true,"fromBle":false}))
+                }) {
+                    return Err("offline");
+                }
+                s.mcp.changes += 1;
+                Ok(
+                    json!({"requested":"wake","verify":"Recheck radio, device_count and test transfer"}),
+                )
+            }
+            "trial_start" | "trial_stop" => {
+                if action == "trial_stop" {
+                    self.restore(d);
+                    return Ok(json!({"requested":true,"verify":"overview.radio.radioTrial"}));
+                }
+                if !s.mcp.tune {
+                    return Err("trial_permission");
+                }
+                if busy
+                    || s.wifi["modeChanging"] == true
+                    || s.wifi["deaf"] == true
+                    || !s.wifi["radioTrial"].is_null()
+                {
+                    return Err("busy");
+                }
+                if args["lost_windows"].as_u64() != Some(self.dropped) {
+                    return Err("gap");
+                }
+                let key = args["key"]
+                    .as_str()
+                    .filter(|k| matches!(*k, "highThroughput" | "coexPlan" | "dataPlaneAccel"))
+                    .ok_or("invalid_key")?;
+                if !s.wifi["supportedOptions"]
+                    .as_array()
+                    .is_some_and(|v| v.iter().any(|v| v == key))
+                {
+                    return Err("unsupported");
+                }
+                let old = s.wifi[key].as_bool().ok_or("unknown_baseline")?;
+                if args["baseline"] != old {
+                    return Err("configuration_changed");
+                }
+                let cmd = json!({"do":"radio-trial","key":key,"on":!old});
+                if !d
+                    .core
+                    .service_link()
+                    .is_some_and(|l| l.is_connected() && l.try_send_command(cmd.clone()))
+                {
+                    return Err("offline");
+                }
+                self.trial_requested = true;
+                s.mcp.changes += 1;
+                Ok(
+                    json!({"requested":cmd,"verify":"Wait for overview.radio.radioTrial to match and radio to be on before testing","seconds":120}),
+                )
+            }
+            "set_speed_display" | "undo" => {
+                let old = settings.show_transfer_speed;
+                let new = if action == "undo" {
+                    let (before, after) = self.undo.ok_or("nothing_to_undo")?;
+                    if old != after {
+                        return Err("configuration_changed");
+                    }
+                    before
+                } else {
+                    args["enabled"].as_bool().ok_or("invalid_enabled")?
+                };
+                if old != new {
+                    d.core
+                        .update_settings(&json!({"ShowTransferSpeed":new}))
+                        .map_err(|_| "save_failed")?;
+                    self.undo = if action == "undo" {
+                        None
+                    } else {
+                        Some((old, new))
+                    };
+                    s.mcp.changes += 1;
+                }
+                let current = d
+                    .core
+                    .settings()
+                    .map_err(|_| "verify_failed")?
+                    .show_transfer_speed;
+                if new != current {
+                    return Err("verify_failed");
+                }
+                Ok(json!({"previous":old,"show_transfer_speed":current,"verified":true}))
+            }
+            _ => Err("unknown_action"),
+        }
+    }
+}
+fn authorize(name: &str, on: bool, write: bool) -> Result<(), &'static str> {
+    if !on {
+        return Err("disabled");
+    }
+    match name {
+        "overview" | "access" => Ok(()),
+        "repair_discovery" | "set_speed_display" | "undo" | "trial_start" | "trial_stop"
+            if write =>
+        {
+            Ok(())
+        }
+        "repair_discovery" | "set_speed_display" | "undo" | "trial_start" | "trial_stop" => {
+            Err("read_only")
+        }
+        _ => Err("unknown_action"),
+    }
+}
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+fn radio(raw: &Value) -> Value {
+    let mut v = json!({});
+    if raw.is_object() {
+        v["concurrentFallback"] = json!(
+            raw["concurrentFallback"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty())
+        );
+        v["supportedOptions"] = json!(
+            ["highThroughput", "dataPlaneAccel", "coexPlan"]
+                .into_iter()
+                .filter(|k| raw["supportedOptions"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|x| x == *k)))
+                .collect::<Vec<_>>()
+        );
+        let trial = &raw["radioTrial"];
+        if matches!(
+            trial["key"].as_str(),
+            Some("highThroughput" | "dataPlaneAccel" | "coexPlan")
+        ) && trial["on"].is_boolean()
+        {
+            v["radioTrial"] = json!({"key":trial["key"],"on":trial["on"]});
+        }
+    }
+    for k in [
+        "radio",
+        "mode",
+        "effectiveMode",
+        "channel",
+        "pinChannel",
+        "idleSeconds",
+        "card",
+        "deaf",
+        "highThroughput",
+        "dataPlaneAccel",
+        "stationWifi6",
+        "modeChanging",
+        "fastUnlock",
+    ] {
+        if let Some(item) = raw.get(k).filter(|a| {
+            a.is_boolean() || a.is_number() || a.as_str().is_some_and(|t| t.len() <= 96)
+        }) {
+            v[k] = item.clone();
+        }
+    }
+    v
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn closed_and_readonly_are_enforced() {
+        assert!(authorize("overview", false, true).is_err());
+        assert!(authorize("overview", true, false).is_ok());
+        for k in [
+            "set_speed_display",
+            "repair_discovery",
+            "trial_start",
+            "trial_stop",
+            "undo",
+        ] {
+            assert!(authorize(k, true, false).is_err());
+            assert!(authorize(k, true, true).is_ok());
+        }
+        for k in ["McpEnabled", "settings_patch", "write", "enable", "shell"] {
+            assert!(authorize(k, true, true).is_err());
+        }
+    }
+    #[test]
+    fn privacy() {
+        assert_eq!(
+            radio(
+                &json!({"ssid":"secret","card":"AX210","known":["psk"],"detail":"C:/private","networks":[],"deaf":false})
+            ),
+            json!({"card":"AX210","deaf":false,"concurrentFallback":false,"supportedOptions":[]})
+        );
+    }
+}
+
+#[cfg(test)]
+pub(super) async fn exercise(
+    tx: &mpsc::UnboundedSender<super::Action>,
+    out: &std::sync::Mutex<Snapshot>,
+    ready: oneshot::Sender<()>,
+    done: oneshot::Receiver<()>,
+) {
+    use std::io::{BufRead, Write};
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(nekodrop_mcp::plugin().unwrap())
+        .arg("--stdio")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut reader = io::BufReader::new(child.stdout.take().unwrap());
+    let mut call = |name: &str, arguments: Value| tokio::task::block_in_place(||{
+        let req = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}});
+        writeln!(child.stdin.as_mut().unwrap(), "{req}").unwrap();
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        println!("MCP {name}: {reply}");
+        reply["result"].clone()
+    });
+    let set = async |on, write| {
+        tx.send(super::Action::Mcp(on, write)).unwrap();
+        for _ in 0..200 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let s = out.lock().unwrap();
+            if s.mcp.enabled == on && s.mcp.write == write {
+                return;
+            }
+        }
+        panic!("permission change timed out")
+    };
+    assert_eq!(call("overview", json!({}))["isError"], true);
+    set(true, false).await;
+    let view = call("overview", json!({}));
+    assert_eq!(view["isError"], false);
+    let old = serde_json::from_str::<Value>(view["content"][0]["text"].as_str().unwrap()).unwrap()
+        ["show_transfer_speed"]
+        .as_bool()
+        .unwrap();
+    assert_eq!(
+        call("set_speed_display", json!({"enabled":!old}))["isError"],
+        true
+    );
+    assert_eq!(
+        call("wiki_search", json!({"query":"iPhone"}))["isError"],
+        false
+    );
+    set(true, true).await;
+    assert_eq!(
+        call("set_speed_display", json!({"enabled":!old}))["isError"],
+        false
+    );
+    assert_eq!(call("undo", json!({}))["isError"], false);
+    assert_eq!(call("test_begin", json!({"mode":"peer"}))["isError"], false);
+    set(true, false).await;
+    assert_eq!(call("undo", json!({}))["isError"], true);
+    let _ = ready.send(());
+    done.await.unwrap();
+    let result = call("test_results", json!({}));
+    assert_eq!(result["isError"], false);
+    let text = result["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("stored") && text.contains("sent") && !text.contains("payload.bin"),
+        "{text}"
+    );
+    set(false, false).await;
+    assert_eq!(call("overview", json!({}))["isError"], true);
+    child.stdin.take();
+    assert!(child.wait().unwrap().success());
+}

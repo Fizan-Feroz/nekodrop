@@ -1230,6 +1230,11 @@ Step "copy to $Target" {
     ForEach-Object {
       if (Move-NekoImageIfLocked $_.FullName) { "    $($_.Name) was in use; moved the old file aside" }
     }
+  # An upgrade can also remove the optional MCP bridge.
+  $bridge = Join-Path $Target 'nekodrop-mcp.exe'
+  if ($hasUnified -and !(Test-Path -LiteralPath (Join-Path $Source 'nekodrop-mcp.exe')) -and (Test-Path -LiteralPath $bridge -PathType Leaf)) {
+    Remove-Item -LiteralPath $bridge -Force
+  }
   # A file can stay locked a moment after its process exits (or a process may
   # have been started again meanwhile): retry, and say who holds it.
   for ($try = 1; ; $try++) {

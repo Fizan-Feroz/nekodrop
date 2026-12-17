@@ -581,6 +581,7 @@ impl Ui {
         self.language_open=None;
         super::preferences::with_update_source(self, |d| d.open = false);
         if i==6 {self.fetch_cards()}
+        if self.tab==8 || i==8 {self.prefs.message.clear();}
         self.tab=i;
         if i==5 && self.prefs.shop.catalog.is_null(){self.fetch(cx)}
         self.scroll=ScrollHandle::new();
@@ -629,7 +630,17 @@ impl Ui {
                 .overflow_y_scroll()
                 .child(cards.on_scroll_wheel(cx.listener(Self::wheel))),
         )
-        .child(self.scrollbar(546., 5., top, viewport, thumb, cx))
+        .child(self.scrollbar(546., 5., top, viewport, thumb, cx));
+        if self.tab == 8 {
+            let message = if self.prefs.message.is_empty() { L::t("mcp.immediate") } else { self.prefs.message.clone() };
+            return root.child(d.child(txt(16.,footer+28.,402.,message,12.,SUB))
+                .child(click(button(446.,footer+12.,90.,32.,L::t("mcp.done"),true),91207,cx,|s,w,cx|{
+                    if let Some(parent)=s.nav.parent.clone(){
+                        w.defer(cx,move|w,cx|{let _=parent.update(cx,|ui,cx|ui.navigate(None,w,cx));});
+                    }
+                })));
+        }
+        d=d
         .child(txt(16., footer+28., footer_msg_w, self.prefs.message.clone(), 12., SUB))
         .child(click(
             button(cancel_x, footer+12., cancel_w, 32., cancel_label, false),

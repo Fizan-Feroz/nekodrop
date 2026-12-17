@@ -467,6 +467,10 @@ impl SupervisorInner {
 }
 
 pub struct SupervisorInner {
+    // Runtime overlay, never serialized to ServiceConfig. Only the owning
+    // control connection can end a trial before the watchdog deadline.
+    trial: Option<(u64, Instant, &'static str, bool)>,
+    next_trial: Option<Instant>,
     rt: SupervisorRuntime,
     pub config: ServiceConfig,
     pub state: RadioState,
@@ -496,6 +500,26 @@ pub struct SupervisorInner {
 }
 
 impl SupervisorInner {
+    fn stop_trial(&mut self, now: Instant) {
+        if self.trial.take().is_some() {
+            self.next_trial = Some(now + Duration::from_secs(120));
+            self.relaunch();
+        }
+    }
+
+    fn launch_config(&self) -> ServiceConfig {
+        let mut cfg = self.config.clone();
+        if let Some((_, _, key, value)) = self.trial {
+            match key {
+                "highThroughput" => cfg.high_throughput = value,
+                "dataPlaneAccel" => cfg.data_plane_accel = value,
+                "coexPlan" => cfg.coex_plan = value,
+                _ => {}
+            }
+        }
+        cfg
+    }
+
     pub fn effective_mode(&self) -> NetMode {
         match self.config.mode {
             NetMode::Concurrent if !self.caps.supports_concurrent_wifi => NetMode::OnDemand,
@@ -523,6 +547,7 @@ impl SupervisorInner {
             "dataPlaneAccel": self.config.data_plane_accel,
             "stationWifi6": self.config.station_wifi6,
             "supportedOptions": supported_options,
+            "radioTrial": self.trial.map(|(_,_,key,on)|json!({"key":key,"on":on})),
             "keepWindowsMac": self.config.keep_windows_mac,
             "quickReleaseOnDemand": self.config.quick_release_ondemand,
             "idleSeconds": self.config.idle_seconds,
@@ -577,6 +602,8 @@ impl Supervisor {
         profiles.extend(plugin_host.all_profiles());
         let now = Instant::now();
         let inner = SupervisorInner {
+            trial: None,
+            next_trial: None,
             rt: SupervisorRuntime::new(hw.known(), now),
             config,
             state: RadioState::Off,
@@ -756,6 +783,26 @@ impl Supervisor {
         let mut save = false;
         match action {
             "status" => return vec![s.snapshot()],
+            "radio-trial" => {
+                if cmd["stop"] == true {
+                    if s.trial.is_some_and(|t| t.0 == id) {
+                        s.stop_trial(now);
+                    }
+                } else {
+                    let Some(profile) = s.active_profile.as_ref() else { return replies };
+                    let Some(key) = radio_backends::supported_options(profile).to_wire_names()
+                        .into_iter().find(|&k| cmd["key"] == k && matches!(k, "highThroughput" | "dataPlaneAccel" | "coexPlan"))
+                    else { return replies };
+                    let Some(on) = on else { return replies };
+                    if s.trial.is_some() || s.next_trial.is_some_and(|t| now < t)
+                        || s.state != RadioState::On || s.mode_changing || s.rt.stopping
+                        || s.rt.retained || s.rt.pending.is_some() || s.config.card_off_bus
+                        || s.rx_deaf.is_deaf() || !s.concurrent_fallback.is_empty()
+                        || s.snapshot()[key] == on { return replies; }
+                    s.trial = Some((id, now + Duration::from_secs(120), key, on));
+                    s.relaunch();
+                }
+            }
             "client-open" => {
                 if !s.config.paused_after_quit {
                     return replies;
@@ -952,6 +999,11 @@ impl Supervisor {
         replies
     }
     pub fn on_client_disconnect(&self, id: u64) {
-        self.lock().panel(id, false, Instant::now())
+        let mut s = self.lock();
+        let now = Instant::now();
+        s.panel(id, false, now);
+        if s.trial.is_some_and(|t| t.0 == id) {
+            s.stop_trial(now);
+        }
     }
 }

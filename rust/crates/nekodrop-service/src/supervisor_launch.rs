@@ -180,7 +180,7 @@ impl Supervisor {
                 None
             };
             s.ssid = n.as_ref().map(|n| n.ssid.clone()).unwrap_or_default();
-            (n, s.config.clone(), s.rt.generation)
+            (n, s.launch_config(), s.rt.generation)
         };
         let tap = net.as_ref().and_then(|_| self.hw.tap());
         if self.lock().rt.epoch != epoch {
