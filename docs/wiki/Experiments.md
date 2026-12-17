@@ -86,7 +86,9 @@ UTF-8 JSON，单文件，最大 32 KiB。以下样例为 AX210 添加两个开�
 
 ## 发布
 
-把文件上传到自己的 GitHub Release。在仓库根目录的 `index.json` 添加 `experiments` 数组，每项复制包的 id、name、author、version、hardware，再写入 HTTPS download 和原始文件的 sha256。用 `(Get-FileHash .\ax210-throughput.nekoexp -Algorithm SHA256).Hash.ToLowerInvariant()` 获取校验值。用户在商店添加你的 `owner/repo`，刷新后即可安装。官方目录经过现有签名校验，下载后校验文件散列和包信息。
+**官方商店**：把文件放在 [nekodrop-store](https://github.com/zheznanohana/nekodrop-store) 的 `experiments/<id>/<id>.nekoexp`，提交 PR。合并后自动生成带 SHA-256 的签名目录。
+
+**自己的商店源**：把文件上传到自己的 GitHub Release。在仓库根目录的 `index.json` 添加 `experiments` 数组，每项复制包的 id、name、author、version、hardware，再写入 HTTPS download 和原始文件的 sha256。用 `(Get-FileHash .\ax210-throughput.nekoexp -Algorithm SHA256).Hash.ToLowerInvariant()` 获取校验值。用户在商店添加你的 `owner/repo`，刷新后即可安装。官方目录经过现有签名校验，下载后校验文件散列和包信息。
 
 ## 增加底层能力
 

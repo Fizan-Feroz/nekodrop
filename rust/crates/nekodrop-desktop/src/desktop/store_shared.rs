@@ -173,7 +173,6 @@ impl Desktop {
                 let sources: Vec<String> =
                     serde_json::from_value(a["sources"].clone()).map_err(err)?;
                 let mut experiments=Vec::new();
-                StoreCatalog::experiment_entries(include_str!("../../../../../examples/experiment-index.json"),"nekodrop",&mut experiments);
                 let (entries, themes, errors) = StoreCatalog::load_collect(&sources,"https://raw.githubusercontent.com/","https://api.github.com/",&mut experiments).await;
                 let installed = self.core.plugins(None);
                 let host=PluginHost::load(&self.core.paths().plugins);

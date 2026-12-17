@@ -1,5 +1,7 @@
 # AI assistant · MCP
 
+[v3.4.1 Preview](https://github.com/zheznanohana/nekodrop/releases/tag/v3.4.1)
+
 [简体中文](MCP) · English
 
 Select **AI assistant (MCP)** during setup. Open the lightning bolt in nekodrop, enable MCP and copy the setup prompt into your AI client. Alternatively merge the JSON entry into its server list. For Codex, use the actual executable path from the page:

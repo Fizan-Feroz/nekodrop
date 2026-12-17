@@ -1,5 +1,7 @@
 # AI 助手 · MCP
 
+[v3.4.1 Preview](https://github.com/zheznanohana/nekodrop/releases/tag/v3.4.1)
+
 简体中文 · [English](MCP-en)
 
 用一句话开始：“我的 iPhone 搜不到电脑。先检查运行状态，对照 Wiki 告诉我下一步怎么试。”
