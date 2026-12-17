@@ -33,6 +33,6 @@ Save `profile_export`. Measure three or more baseline runs. Hold direction, devi
 
 ## Issues and PRs
 
-Load `report-regression` and use the client's GitHub connection or gh. Search existing issues, collect reproduction steps, identify the introducing commit and mention the original PR author on confirmed regressions. Review the body, evidence and mentions before posting.
+Use `audit` to review the last 32 write requests. Start with `prepare_feedback` and use `pr_reference` to match the merge SHA and format the original author mention. Load `report-regression` and use the client's GitHub connection or gh. Search existing issues, collect reproduction steps, identify the introducing commit and mention the original PR author on confirmed regressions. Review the body, evidence and mentions before posting.
 
 The local bridge uses stdio and Windows named pipes. Diagnostics include card model, protocols, stages and counters. Local paths, filenames, SSIDs and credentials stay out of these results. Cloud clients may send results to their model provider.

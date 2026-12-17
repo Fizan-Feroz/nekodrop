@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! One subprocess per AI client. No background runtime, socket, model, or secrets.
 mod bench;
+mod feedback;
 use nekodrop_mcp::{check_peer, endpoint, LIMIT};
 use serde_json::{json, Value};
 use std::{
@@ -43,11 +44,23 @@ const PROMPTS: &[(&str, &str, &str)] = &[
     ),
 ];
 fn ask(req: &Value) -> io::Result<Value> {
-    let mut file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .custom_flags(SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION)
-        .open(endpoint()?)?;
+    let path = endpoint()?;
+    let mut attempts = 0;
+    let mut file = loop {
+        match OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION)
+            .open(&path)
+        {
+            Ok(f) => break f,
+            Err(e) if e.raw_os_error() == Some(231) && attempts < 20 => {
+                attempts += 1;
+                std::thread::sleep(std::time::Duration::from_millis(15));
+            }
+            Err(e) => return Err(e),
+        }
+    };
     check_peer(file.as_raw_handle(), false)?;
     let body = serde_json::to_vec(req)?;
     file.write_all(&(body.len() as u32).to_le_bytes())?;
@@ -146,6 +159,20 @@ fn tools() -> Value {
         false,
     );
     add("repair_discovery","Retry the radio wake when AirDrop discovery has stalled, then verify using overview and a transfer.",json!({}),true);
+    add(
+        "prepare_feedback",
+        "Build a diagnostic issue or fix PR draft and return the GitHub handoff steps.",
+        json!({"kind":{"type":"string","enum":["issue","new_card","pull_request"]}}),
+        false,
+    );
+    let string = json!({"type":"string"});
+    add("pr_reference","After reproducing across a merge, use the original GitHub PR response fields plus the introducing SHA to format a reviewed author mention.",json!({"number":{"type":"integer"},"merged":{"type":"boolean"},"login":string,"user_type":string,"merge_commit_sha":string,"introducing_commit":string,"html_url":string}),false);
+    add(
+        "audit",
+        "Read this session's last 32 write requests and outcomes.",
+        json!({}),
+        false,
+    );
     json!({"tools":list})
 }
 fn search(q: &str) -> Vec<Value> {
@@ -216,10 +243,21 @@ fn invoke(p: &Value) -> Result<Value, &'static str> {
         .find(|t| t["name"] == name)
         .ok_or("Unknown tool")?;
     let keys = tool["inputSchema"]["properties"].as_object().unwrap();
-    if !args.as_object().is_some_and(|a| a.keys().eq(keys.keys())) {
+    if !args
+        .as_object()
+        .is_some_and(|a| a.len() == keys.len() && keys.keys().all(|key| a.contains_key(key)))
+    {
         return Err("Invalid arguments");
     }
     match name {
+        "prepare_feedback" => feedback::draft(
+            args["kind"].as_str().unwrap_or(""),
+            &diagnose(host("overview", &empty)?),
+        ),
+        "pr_reference" => {
+            host("access", &empty)?;
+            feedback::credit(args)
+        }
         "test_begin" => bench::begin(
             args["mode"].as_str().unwrap_or(""),
             &host("overview", &empty)?,

@@ -26,6 +26,7 @@ pub(super) struct Access {
     until: Option<Instant>,
     undo: Option<(bool, bool)>,
     dropped: u64,
+    audit: std::collections::VecDeque<Value>,
     samples: std::collections::VecDeque<Value>,
     trial_requested: bool,
 }
@@ -134,6 +135,7 @@ impl Access {
             }
             self.until = None;
             self.samples.clear();
+            self.audit.clear();
             self.undo = None;
             *state = Status::default();
             return;
@@ -185,6 +187,23 @@ impl Access {
             Ok(result) => result,
             Err(reason) => json!({"error":reason}),
         };
+        if let Some(
+            op @ ("set_speed_display" | "undo" | "trial_start" | "trial_stop" | "repair_discovery"),
+        ) = req["name"].as_str()
+        {
+            if self.audit.len() == 32 {
+                self.audit.pop_front();
+            }
+            let outcome = result["error"]
+                .as_str()
+                .unwrap_or(if result["verified"] == true {
+                    "verified"
+                } else {
+                    "requested"
+                });
+            self.audit
+                .push_back(json!({"unix_ms":now(),"operation":op,"outcome":outcome}));
+        }
         s.mcp.calls += 1;
         let _ = reply.send(result);
     }
@@ -202,6 +221,7 @@ impl Access {
         authorize(action, s.mcp.enabled, write)?;
         let settings = d.core.settings().map_err(|_| "settings_unavailable")?;
         match action {
+            "audit" => Ok(json!(self.audit)),
             "access" => Ok(json!({"write":write})),
             "overview" => Ok(
                 json!({"version":nekodrop_core::APP_VERSION,"online":s.online,
@@ -314,7 +334,7 @@ fn authorize(name: &str, on: bool, write: bool) -> Result<(), &'static str> {
         return Err("disabled");
     }
     match name {
-        "overview" | "access" => Ok(()),
+        "overview" | "access" | "audit" => Ok(()),
         "repair_discovery" | "set_speed_display" | "undo" | "trial_start" | "trial_stop"
             if write =>
         {
@@ -428,15 +448,17 @@ pub(super) async fn exercise(
         .spawn()
         .unwrap();
     let mut reader = io::BufReader::new(child.stdout.take().unwrap());
-    let mut call = |name: &str, arguments: Value| tokio::task::block_in_place(||{
-        let req = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}});
-        writeln!(child.stdin.as_mut().unwrap(), "{req}").unwrap();
-        let mut line = String::new();
-        reader.read_line(&mut line).unwrap();
-        let reply: Value = serde_json::from_str(&line).unwrap();
-        println!("MCP {name}: {reply}");
-        reply["result"].clone()
-    });
+    let mut call = |name: &str, arguments: Value| {
+        tokio::task::block_in_place(|| {
+            let req = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}});
+            writeln!(child.stdin.as_mut().unwrap(), "{req}").unwrap();
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let reply: Value = serde_json::from_str(&line).unwrap();
+            println!("MCP {name}: {reply}");
+            reply["result"].clone()
+        })
+    };
     let set = async |on, write| {
         tx.send(super::Action::Mcp(on, write)).unwrap();
         for _ in 0..200 {
@@ -473,6 +495,17 @@ pub(super) async fn exercise(
     assert_eq!(call("test_begin", json!({"mode":"peer"}))["isError"], false);
     set(true, false).await;
     assert_eq!(call("undo", json!({}))["isError"], true);
+    let audit = call("audit", json!({}));
+    assert!(
+        audit["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("verified")
+    );
+    assert_eq!(
+        call("prepare_feedback", json!({"kind":"issue"}))["isError"],
+        false
+    );
     let _ = ready.send(());
     done.await.unwrap();
     let result = call("test_results", json!({}));
