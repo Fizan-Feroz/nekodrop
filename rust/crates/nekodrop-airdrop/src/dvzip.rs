@@ -8,7 +8,6 @@ use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, 
 
 pub const BLOCK_BYTES: usize = 64 * 1024;
 pub const STORED: u32 = 0x8000_0000;
-const OUT_CHUNK: usize = 256 * 1024;
 
 #[derive(Debug)]
 pub struct DvzipError(pub String);
@@ -53,7 +52,7 @@ impl Decoder {
             block_stored: false,
             inflater: None,
             gzip_done: false,
-            out: vec![0; OUT_CHUNK],
+            out: vec![0; nekodrop_transfer::tuning::size("airdrop","dvzipRead")],
             decoded: 0,
         }
     }

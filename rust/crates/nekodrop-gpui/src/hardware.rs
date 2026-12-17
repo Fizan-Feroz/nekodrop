@@ -21,8 +21,12 @@ mod tests {
         let mut frame=json!({"hardwareId":"A","supportedOptions":["highThroughput"],"pinChannel":0});
         let values=json!({"highThroughput":true,"pinChannel":44});
         form.stage(&frame,&values);
-        assert!(form.matches(&frame,&values));
+        assert!(form.matches(&frame,&values,&json!({})));
         assert_eq!(form.commands(&frame).unwrap(),[json!({"do":"high-throughput","on":true}),json!({"do":"pin-channel","channel":44})]);
+        let perf=json!({"airdrop.fileRead":384});
+        form.stage(&frame,&perf);
+        assert!(form.matches(&frame,&perf,&json!({})));
+        assert_eq!(form.commands(&frame).unwrap()[0]["values"]["airdrop"]["fileRead"],384);
         frame["hardwareId"]=json!("B");
         assert!(form.commands(&frame).is_err());
         frame["hardwareId"]=json!("A");frame["supportedOptions"]=json!([]);
@@ -103,6 +107,7 @@ pub struct Options {
     model: Option<String>,
     flags: [Option<bool>; 5],
     hardware_id: Option<String>,
+    transfer: Value,
     channel: Option<u64>,
     pending: bool,
 }
@@ -164,13 +169,21 @@ fn choices(data: &Value, index: usize) -> Vec<(String, String)> {
         .collect()
 }
 impl Options {
-    fn matches(&self,frame:&Value,settings:&Value)->bool{
+    fn matches(&self,frame:&Value,settings:&Value,transfer:&Value)->bool{
         settings.as_object().is_some_and(|values|values.iter().all(|(key,v)|{
+            if let Some((p,k))=nekodrop_transfer::tuning::field(key){
+                return self.transfer[p].get(k).unwrap_or(&transfer[p][k])==v
+            }
             if key=="pinChannel"{return self.channel.unwrap_or_else(||channel(frame))==*v}
             FLAGS.iter().position(|(k,_)|k==key).is_some_and(|i|self.flags[i].unwrap_or_else(||current(frame,i))==*v)
         }))
     }
     fn stage(&mut self, frame:&Value, settings:&Value){
+        for (key,v) in settings.as_object().into_iter().flatten(){
+            if let Some((p,k))=nekodrop_transfer::tuning::field(key){
+                self.transfer[p][k]=v.clone()
+            }
+        }
         self.hardware_id=frame["hardwareId"].as_str().map(str::to_owned);
         for (i,(k,_)) in FLAGS.iter().enumerate(){
             if let Some(v)=settings[*k].as_bool(){self.flags[i]=(v!=current(frame,i)).then_some(v)}
@@ -217,6 +230,9 @@ impl Options {
             return Err(L::t("mcp.invalid"))
         }
         let mut out = vec![];
+        if self.transfer.is_object(){
+            out.push(json!({"do":"experiment-transfer","hardwareId":self.hardware_id,"values":self.transfer}));
+        }
         for (i, (key, action)) in FLAGS.iter().enumerate() {
             if let Some(value) = self.flags[i] {
                 if !supported(wifi, key) {
@@ -510,11 +526,19 @@ impl Ui {
             .filter(|p|p["hardware"].as_array().is_some_and(|a|a.iter().any(|id|id==&frame["hardwareId"])))
             .flat_map(|p|p["features"].as_array().into_iter().flatten().map(move|f|(p,f))).enumerate(){
             let Some(bindings)=feature["on"].as_object() else{continue};
-            let enabled=bindings.keys().all(|k|k=="pinChannel"||frame["supportedOptions"].as_array().is_some_and(|a|a.iter().any(|v|v==k)));
-            let on=options.matches(frame,&feature["on"]);
+            let enabled=bindings.keys().all(|k|k=="pinChannel"||nekodrop_transfer::tuning::field(k).is_some()||frame["supportedOptions"].as_array().is_some_and(|a|a.iter().any(|v|v==k)));
+            let on=options.matches(frame,&feature["on"],&self.state.mcp.buffers);
             let action=feature[if on{"off"}else{"on"}].clone();
             let title=feature["name"].as_str().unwrap_or_default().to_string();
-            let hint=forms::wrap_hint(cx,format!("{} · {} · {}",pack["author"].as_str().unwrap_or_default(),feature["hint"].as_str().unwrap_or_default(),bindings.keys().cloned().collect::<Vec<_>>().join(" + ")),432.);
+            let hint=forms::wrap_hint(cx,format!("{} · {} · {}",pack["author"].as_str().unwrap_or_default(),feature["hint"].as_str().unwrap_or_default(),bindings.iter().map(|(k,v)|{
+                let label=if let Some((_,field))=nekodrop_transfer::tuning::field(k){
+                    format!("{}: {} → {} {}",k,feature["off"][k],v,if nekodrop_transfer::tuning::unit(field)=="KiB"{"KiB"}else{""})
+                }else if k=="pinChannel"{
+                    format!("{}: {} → {}",L::t("set.pinChannel"),feature["off"][k],v)
+                }else{
+                    format!("{} {}",L::t(&format!("set.{k}")),if v==true{"✓"}else{"×"})
+                };label
+            }).collect::<Vec<_>>().join(" + ")),432.);
             let lines=wrapped_height(cx,&hint,432.,12.).max(17.)*16./17.;
             let height=lines+24.;
             let toggle=pages::toggle(482.,y+height/2.-10.,on,self.still);

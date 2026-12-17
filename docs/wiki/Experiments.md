@@ -11,7 +11,7 @@
 
 ## 写一个功能
 
-UTF-8 JSON，单文件，最大 32 KiB。以下样例为 AX210 添加一个组合开关，打开时同时启用高吞吐和多连接加速，关闭时同时禁用。
+UTF-8 JSON，单文件，最大 32 KiB。以下样例为 AX210 添加两个开关。第一个开关打开时同时启用高吞吐和多连接加速，关闭时同时禁用。第二个开关在 384 和 512 KiB 之间切换 AirDrop 文件读取块。
 
 ```json
 {
@@ -27,7 +27,7 @@ UTF-8 JSON，单文件，最大 32 KiB。以下样例为 AX210 添加一个组�
     {
       "id": "he80-ba",
       "name": "HE80 + BA",
-      "hint": "AX210 · highThroughput + dataPlaneAccel",
+      "hint": "Intel AX210",
       "on": {
         "highThroughput": true,
         "dataPlaneAccel": true
@@ -35,6 +35,17 @@ UTF-8 JSON，单文件，最大 32 KiB。以下样例为 AX210 添加一个组�
       "off": {
         "highThroughput": false,
         "dataPlaneAccel": false
+      }
+    },
+    {
+      "id": "io-384",
+      "name": "AirDrop 384 KiB",
+      "hint": "Intel AX210",
+      "on": {
+        "airdrop.fileRead": 384
+      },
+      "off": {
+        "airdrop.fileRead": 512
       }
     }
   ]
@@ -58,6 +69,20 @@ UTF-8 JSON，单文件，最大 32 KiB。以下样例为 AX210 添加一个组�
 | coexPlan | boolean | 不同信道分时 |
 | fastUnlock | boolean | 被动信道解锁 |
 | pinChannel | integer | AirDrop 固定信道：0 自动、6、44、149 |
+
+### 绑定传输参数
+
+允许在 on/off 中使用 \`协议.参数\` 键，参数名见 [传输参数表](MCP)。缓冲区单位为 KiB，Lyra 并行通道为整数。保存后用于下一次传输。例如：
+
+\`\`\`json
+{
+  "id": "io-384",
+  "name": "AirDrop 384 KiB",
+  "hint": "比较发送端读取块大小",
+  "on": { "airdrop.fileRead": 384 },
+  "off": { "airdrop.fileRead": 512 }
+}
+\`\`\`
 
 ## 发布
 

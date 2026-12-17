@@ -11,7 +11,7 @@
     {
       "id": "he80-ba",
       "name": "HE80 + BA",
-      "hint": "AX210 · highThroughput + dataPlaneAccel",
+      "hint": "Intel AX210",
       "on": {
         "highThroughput": true,
         "dataPlaneAccel": true
@@ -19,6 +19,17 @@
       "off": {
         "highThroughput": false,
         "dataPlaneAccel": false
+      }
+    },
+    {
+      "id": "io-384",
+      "name": "AirDrop 384 KiB",
+      "hint": "Intel AX210",
+      "on": {
+        "airdrop.fileRead": 384
+      },
+      "off": {
+        "airdrop.fileRead": 512
       }
     }
   ]

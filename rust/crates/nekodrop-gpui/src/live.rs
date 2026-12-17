@@ -592,7 +592,7 @@ async fn run(
                      continue;
                  },
                  call=access.next()=>{
-                    if let Some(call)=call { access.answer(call,&mut s,&d,&recent,tr.has_air_work(),&events); }
+                    if let Some(call)=call { access.answer(call,&mut s,&d,&recent,!tr.finished(),&events); }
                     else { access.revoke(&d,&mut s.mcp);access.configure(&mut s.mcp,false,false);s.mcp.failed=true; }
                     dirty=true;
                     continue;
@@ -659,10 +659,10 @@ async fn run(
                     }
                     Action::McpDuration(i)=>access.grant(&d,&mut s.mcp,i),
                     Action::McpSave(reset)=>{
-                        s.mcp.failed=access.profile(&d,&s,None,reset,tr.has_air_work()).is_err();
+                        s.mcp.failed=access.profile(&d,&s,None,reset,!tr.finished()).is_err();
                     }
                     Action::McpImport(file)=>{
-                        s.mcp.failed=access.profile(&d,&s,Some(file),false,tr.has_air_work()).is_err();
+                        s.mcp.failed=access.profile(&d,&s,Some(file),false,!tr.finished()).is_err();
                     }
                     Action::McpTune(tune)=>{
                         s.mcp.tune=s.mcp.write && tune;
@@ -672,6 +672,10 @@ async fn run(
                     Action::Request("hardware_options",args,tx)=>{
                         let result=(||->Reply{
                             for command in args.as_array().ok_or("缺少网卡选项")? {
+                                if command["do"]=="experiment-transfer"{
+                                    access.experiment(&d,&s.wifi,command,!tr.finished()).map_err(|_|L::t("mcp.invalid"))?;
+                                    continue
+                                }
                                 #[cfg(test)]
                                 if fixture.is_some(){println!("QA hardware {command}");continue;}
                                 let link=d.core.service_link().filter(|v|v.is_connected()).ok_or_else(|| L::t("status.noService"))?;
@@ -1293,7 +1297,7 @@ async fn run(
                         modules.has(Modules::APPLE_ID_PLUS) && settings.apple_id_plus_on,
                     ];
                     s.version += 1;
-                    if crate::mcp::installed(){
+                    if crate::mcp::installed() || access.buffers.saved() || s.mcp.buffers.is_null(){
                         s.mcp.buffers=access.buffers.summary();
                         s.mcp.saved=access.buffers.saved();
                         s.mcp.trial=access.buffers.active();

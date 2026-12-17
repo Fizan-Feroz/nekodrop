@@ -171,7 +171,7 @@ impl Access {
                 .unwrap()
                 .iter()
                 .any(|(k, v)| radio[k] != *v);
-            let next = body["buffersKiB"].clone();
+            let next = body["transfer"].clone();
             store(&tuning_file(d), &next).map_err(|_| ())?;
             self.buffers.install(d, next);
         } else {
@@ -196,11 +196,36 @@ impl Access {
         }
         Ok(())
     }
+    pub(in crate::live) fn experiment(
+        &mut self,
+        d: &Desktop,
+        frame: &Value,
+        msg: &Value,
+        busy: bool,
+    ) -> Result<(), ()> {
+        if busy
+            || self.buffers.active()
+            || !frame["radioTrial"].is_null()
+            || !frame["hardwareId"].is_string()
+            || msg["hardwareId"] != frame["hardwareId"]
+        {
+            return Err(());
+        }
+        let mut next = self.buffers.base.clone();
+        for (p, patch) in msg["values"].as_object().ok_or(())? {
+            if !tuning::valid(p, patch) {
+                return Err(());
+            }
+            for (k, v) in patch.as_object().unwrap() {
+                next[p][k] = v.clone();
+            }
+        }
+        store(&tuning_file(d), &next).map_err(|_| ())?;
+        self.buffers.install(d, next);
+        Ok(())
+    }
     pub(in crate::live) fn init(&mut self, d: &Desktop, s: &mut Status) {
         self.buffers.base = json!({});
-        if !nekodrop_mcp::plugin().is_ok_and(|p| p.is_file()) {
-            return;
-        }
         if let Some(v) = load(&tuning_file(d)) {
             for p in PROTOCOLS {
                 if tuning::valid(p, &v[p]) {
@@ -209,7 +234,7 @@ impl Access {
                 }
             }
         }
-        if load(&access_file(d)) == Some(json!({"permanent":true})) {
+        if crate::mcp::installed() && load(&access_file(d)) == Some(json!({"permanent":true})) {
             self.configure(s, true, false);
             if s.enabled {
                 s.duration = 3;
@@ -275,7 +300,7 @@ impl Access {
                 if busy {
                     return Err("busy");
                 }
-                let patch = &args["kib"];
+                let patch = &args["values"];
                 if !tuning::valid(p, patch) || patch.as_object().is_none_or(|m| m.is_empty()) {
                     return Err("invalid_buffer");
                 }
@@ -306,7 +331,7 @@ impl Access {
                         while let Ok(event)=events.recv().await{
                             let data=&event["data"];
                             if event["event"]=="protocol.event" && event["protocol"]==p && data["event"]=="buffer-status"&&data["request"]==id&&tuning::valid(p,&data["settings"]){
-                                return json!({"schema":1,"protocol":p,"unit":"KiB","limits":tuning::limits(p),"saved":base,"current":data["settings"],"socketBytes":data["socketBytes"]});
+                                return json!({"schema":1,"protocol":p,"limits":tuning::limits(p),"saved":base,"current":data["settings"],"socketBytes":data["socketBytes"]});
                             }
                         }
                         json!({"error":"worker_timeout"})

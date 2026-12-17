@@ -85,7 +85,7 @@ fn host(name: &str, args: &Value) -> Result<Value, &'static str> {
             Some("unsupported") => "Option unavailable on this radio.",
             Some("worker_offline") => "Start the selected transfer protocol and retry.",
             Some("worker_timeout") => "Worker did not acknowledge. Verify via buffer_status.",
-            Some("invalid_buffer") => "Use integer KiB within the worker's buffer_status limits.",
+            Some("invalid_buffer") => "Use integers within the worker's buffer_status limits.",
             Some("busy") => "Wait for transfers and radio changes to finish.",
             Some("gap") => "Telemetry gap: repeat baseline.",
             Some("nothing_to_undo") => "No recent change.",
@@ -179,8 +179,8 @@ fn tools() -> Value {
         false,
     );
     let protocol = json!({"type":"string","enum":["airdrop", "localsend", "quickshare", "mta", "xiaomi", "xiaomi-lyra", "huaweishare"]});
-    add("buffer_status","Read negotiated limits and actual active worker settings (KiB); socketBytes is the last AirDrop TCP readback.",json!({"protocol":protocol}),false);
-    add("buffer_trial","Patch one or more bounded KiB values for 120 s. Call buffer_status before and after. New connections/files use the values. Save in the native page.",json!({"protocol":protocol,"kib":{"type":"object","minProperties":1,"additionalProperties":{"type":"integer","minimum":1,"maximum":8192}}}),true);
+    add("buffer_status","Read negotiated limits and actual active worker settings (KiB or lane count); socketBytes is the last AirDrop TCP readback.",json!({"protocol":protocol}),false);
+    add("buffer_trial","Patch one or more bounded values (KiB or Lyra lane counts) for 120 s. Call buffer_status before and after. New connections/files use the values. Save in the native page.",json!({"protocol":protocol,"values":{"type":"object","minProperties":1,"additionalProperties":{"type":"integer","minimum":1,"maximum":8192}}}),true);
     json!({"tools":list})
 }
 fn search(q: &str) -> Vec<Value> {

@@ -56,7 +56,7 @@ fn profile_dialog(s: &mut Ui, w: &mut Window, cx: &mut Context<Ui>, export: bool
                 let profile = &next["profile"];
                 let mut diff = Vec::new();
                 for p in tuning::PROTOCOLS {
-                    if file["profile"]["buffersKiB"][p] != profile["buffersKiB"][p] {
+                    if file["profile"]["transfer"][p] != profile["transfer"][p] {
                         diff.push(p.to_string());
                     }
                 }

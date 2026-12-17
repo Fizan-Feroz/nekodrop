@@ -77,7 +77,7 @@ impl Job {
         })
     }
     pub async fn send(&self, m: Media, paths: Vec<PathBuf>) -> Result<&'static str> {
-        self.send_on(m, paths, MAX_SEND_LANES).await
+        self.send_on(m, paths, nekodrop_transfer::tuning::value("xiaomi-lyra","sendLanes") as u32).await
     }
     async fn send_on(&self, mut m: Media, paths: Vec<PathBuf>, limit: u32) -> Result<&'static str> {
         let h = m.recv(1).await?;
@@ -185,6 +185,7 @@ impl Job {
         mut m: Media,
         mut answer: watch::Receiver<Option<bool>>,
     ) -> Result<Vec<String>> {
+        let lanes=nekodrop_transfer::tuning::value("xiaomi-lyra","receiveLanes") as u8;
         let listener = TcpListener::bind((self.local, 0)).await?;
         let key = rand::random::<[u8; 16]>();
         m.send(
@@ -194,7 +195,7 @@ impl Job {
                 int(2, 0),
                 int(3, listener.local_addr()?.port() as u32),
                 bytes(4, &key),
-                tlv(1, 5, &[LANES]),
+                tlv(1, 5, &[lanes]),
                 tlv(1, 6, &[0]),
             ],
         )
@@ -222,7 +223,7 @@ impl Job {
         let accept = matches!(timeout(IDLE,answer.wait_for(|a|a.is_some())).await,Ok(Ok(v)) if *v==Some(true));
         m.envelope(envelope(2,msg!(FileSendRequestResponseBody,request_id:offer.request_id(),reject_reason:u64::from(!accept)))).await?;
         ensure(accept, "declined")?;
-        let (tx, mut rx) = mpsc::channel(LANES as usize);
+        let (tx, mut rx) = mpsc::channel(lanes as usize);
         // Some phones open fewer data lanes than advertised. Serve control
         // frames immediately and admit additional lanes in the background.
         // Dropping this scope cancels both the accept loop and its readers.
@@ -231,7 +232,7 @@ impl Job {
         acceptor.spawn(async move {
             let mut readers = JoinSet::new();
             let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
-            while readers.len() < LANES as usize {
+            while readers.len() < lanes as usize {
                 let Ok(Ok((mut s, addr))) =
                     tokio::time::timeout_at(deadline, listener.accept()).await
                 else {

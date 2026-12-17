@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only
-//! V1 transfer knobs. Units are KiB. Each native protocol runs in a separate
+//! V1 transfer knobs. Sizes are KiB; lane counts are integers. Each native protocol runs in a separate
 //! process. Capture sizes once per connection/file, never in the hot loop.
 use serde_json::{json, Value};
 use std::sync::Mutex;
@@ -23,6 +23,8 @@ pub fn catalog(protocol: &str) -> &'static [(&'static str, u64, u64, u64)] {
             ("fileRead", 512, 16, 2048),
             ("flushThreshold", 64, 8, 512),
             ("diskWrite", 1024, 32, 2048),
+            ("dvzipRead", 256, 16, 1024),
+            ("zipRead", 256, 16, 1024),
         ],
         "localsend" => &[("fileRead", 128, 8, 1024), ("receiveCopy", 128, 8, 1024)],
         "quickshare" => &[
@@ -33,7 +35,12 @@ pub fn catalog(protocol: &str) -> &'static [(&'static str, u64, u64, u64)] {
         ],
         "mta" => &[("archiveCopy", 128, 8, 1024), ("download", 128, 8, 1024)],
         "xiaomi" => &[("download", 128, 8, 1024)],
-        "xiaomi-lyra" => &[("hashRead", 256, 8, 1024), ("fileRead", 64, 4, 64)],
+        "xiaomi-lyra" => &[
+            ("sendLanes", 32, 1, 32),
+            ("receiveLanes", 8, 1, 8),
+            ("hashRead", 256, 8, 1024),
+            ("fileRead", 64, 4, 64),
+        ],
         "huaweishare" => &[
             ("fileRead", 1024, 16, 2048),
             ("streamRead", 64, 8, 512),
@@ -43,10 +50,24 @@ pub fn catalog(protocol: &str) -> &'static [(&'static str, u64, u64, u64)] {
         _ => &[],
     }
 }
+pub fn unit(key: &str) -> &'static str {
+    if matches!(key, "sendLanes" | "receiveLanes") {
+        "count"
+    } else {
+        "KiB"
+    }
+}
+pub fn field(key: &str) -> Option<(&str, &str)> {
+    let (p, k) = key.split_once('.')?;
+    catalog(p)
+        .iter()
+        .any(|entry| entry.0 == k)
+        .then_some((p, k))
+}
 pub fn limits(protocol: &str) -> Value {
     let mut v = json!({});
     for &(key, default, min, max) in catalog(protocol) {
-        v[key] = json!({"default":default,"min":min,"max":max});
+        v[key] = json!({"default":default,"min":min,"max":max,"unit":unit(key)});
     }
     v
 }
@@ -75,6 +96,9 @@ pub fn resolved(protocol: &str, settings: &Value) -> Value {
 static ACTIVE: Mutex<Value> = Mutex::new(Value::Null);
 static SOCKET: Mutex<Option<(usize, usize)>> = Mutex::new(None);
 pub fn size(protocol: &str, key: &str) -> usize {
+    value(protocol, key) * if unit(key) == "KiB" { 1024 } else { 1 }
+}
+pub fn value(protocol: &str, key: &str) -> usize {
     let opts = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
     let &(_, default, min, max) = catalog(protocol)
         .iter()
@@ -84,7 +108,6 @@ pub fn size(protocol: &str, key: &str) -> usize {
         .as_u64()
         .filter(|x| (min..=max).contains(x))
         .unwrap_or(default) as usize
-        * 1024
 }
 pub fn socket_observed(tx: usize, rx: usize) {
     *SOCKET.lock().unwrap_or_else(|e| e.into_inner()) = Some((tx, rx));
@@ -111,7 +134,7 @@ mod tests {
     fn typed_bounds_and_reset() {
         for p in PROTOCOLS {
             for &(key, d, lo, hi) in catalog(p) {
-                assert_eq!(size(p, key), d as usize * 1024);
+                assert_eq!(value(p, key), d as usize);
                 for value in [
                     json!(-1),
                     json!(false),
@@ -124,10 +147,10 @@ mod tests {
                 for value in [lo, lo + 1, hi] {
                     let result = command(p, &json!({"values":{key:value}}));
                     assert_eq!(result["settings"][key], value);
-                    assert_eq!(size(p, key), value as usize * 1024);
+                    assert_eq!(self::value(p, key), value as usize);
                 }
                 command(p, &json!({"values":{}}));
-                assert_eq!(size(p, key), d as usize * 1024);
+                assert_eq!(value(p, key), d as usize);
             }
         }
         assert!(!valid("localsend", &json!({"tcpSend":1024})));
@@ -168,9 +191,13 @@ pub fn export(buffers: Value, radio: &Value) -> Value {
     if radio["hardwareId"].is_string()
         && matches!(radio["pinChannel"].as_u64(), Some(0 | 6 | 44 | 149))
     {
-        options["pinChannel"] = if radio["radioTrial"]["key"]=="pinChannel"{radio["radioTrial"]["on"].clone()}else{radio["pinChannel"].clone()};
+        options["pinChannel"] = if radio["radioTrial"]["key"] == "pinChannel" {
+            radio["radioTrial"]["on"].clone()
+        } else {
+            radio["pinChannel"].clone()
+        };
     }
-    let body = json!({"schema":"nekotune/1","card":radio["hardwareId"].as_str().or_else(||radio["card"].as_str()).unwrap_or(""),"buffersKiB":buffers,"radio":options});
+    let body = json!({"schema":"nekotune/1","card":radio["hardwareId"].as_str().or_else(||radio["card"].as_str()).unwrap_or(""),"transfer":buffers,"radio":options});
     json!({"sha256":digest(&body),"profile":body})
 }
 pub fn validate(file: &Value, radio: &Value) -> bool {
@@ -180,12 +207,12 @@ pub fn validate(file: &Value, radio: &Value) -> bool {
         || v["schema"] != "nekotune/1"
         || !v["card"].is_string()
         || file["sha256"] != digest(v)
-        || v["buffersKiB"]
+        || v["transfer"]
             .as_object()
             .is_none_or(|m| m.len() != PROTOCOLS.len())
         || !PROTOCOLS.iter().all(|p| {
-            valid(p, &v["buffersKiB"][*p])
-                && v["buffersKiB"][*p].as_object().unwrap().len() == catalog(p).len()
+            valid(p, &v["transfer"][*p])
+                && v["transfer"][*p].as_object().unwrap().len() == catalog(p).len()
         })
     {
         return false;
@@ -225,11 +252,11 @@ fn profile_contract() {
     );
     assert!(validate(&file, &radio));
     assert!(!validate(&file, &Value::Null));
-    file["profile"]["buffersKiB"]["localsend"]["fileRead"] = json!(512);
+    file["profile"]["transfer"]["localsend"]["fileRead"] = json!(512);
     assert!(!validate(&file, &radio));
     file["sha256"] = json!(digest(&file["profile"]));
     assert!(validate(&file, &radio));
-    file["profile"]["buffersKiB"]["airdrop"]["tcpSend"] = json!(999999);
+    file["profile"]["transfer"]["airdrop"]["tcpSend"] = json!(999999);
     file["sha256"] = json!(digest(&file["profile"]));
     assert!(!validate(&file, &radio));
     file["profile"]["radio"]["write"] = json!(true);

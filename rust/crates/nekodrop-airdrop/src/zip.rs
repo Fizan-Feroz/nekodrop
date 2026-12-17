@@ -37,7 +37,6 @@ const ENCRYPTED: u16 = 1;
 const STORED_BLOCK: usize = 65_535;
 const STORED_HEADER: u64 = 5;
 
-const OUT_CHUNK: usize = 256 * 1024;
 
 fn u16_at(b: &[u8], at: usize) -> u16 {
     u16::from_le_bytes([b[at], b[at + 1]])
@@ -116,7 +115,7 @@ impl Parser {
             crc: Crc::new(),
             size: 0,
             expected: None,
-            out: vec![0; OUT_CHUNK],
+            out: vec![0; nekodrop_transfer::tuning::size("airdrop","zipRead")],
             decoded: 0,
         }
     }

@@ -44,16 +44,16 @@ args = ["--stdio"]
 
 ### 缓冲区与配置文件
 
-先用 `buffer_status` 读取活动协议的当前值、保存值、默认值和范围。每项以 1 KiB 为步长。示例：调用 `buffer_trial` 并传入 `{"protocol":"airdrop","kib":{"tcpSend":4096,"fileRead":384}}`，重新建立连接并传输同一文件，再用 `buffer_status` 查看实际套接字字节数。一次改一项方便归因。
+先用 `buffer_status` 读取活动协议的当前值、保存值、默认值和范围。缓冲区以 1 KiB 为步长，通道数以 1 为步长。示例：调用 `buffer_trial` 并传入 `{"protocol":"airdrop","values":{"tcpSend":4096,"fileRead":384}}`，重新建立连接并传输同一文件，再用 `buffer_status` 查看实际套接字字节数。一次改一项方便归因。
 
 | 协议 | 可调字段 |
 | --- | --- |
-| airdrop | tcpSend、tcpReceive、httpRead、fileRead、flushThreshold、diskWrite |
+| airdrop | tcpSend、tcpReceive、httpRead、fileRead、flushThreshold、diskWrite、dvzipRead、zipRead |
 | localsend | fileRead、receiveCopy |
 | quickshare | lanChunk、bluetoothChunk、relaySend、relayReceive |
 | mta | archiveCopy、download |
 | xiaomi | download |
-| xiaomi-lyra | hashRead、fileRead |
+| xiaomi-lyra | hashRead、fileRead、sendLanes（1–32）、receiveLanes（1–8） |
 | huaweishare | fileRead、streamRead、streamWrite、controlRead |
 
 **导出** 生成 `.nekotune`，包括当前生效的配置（含试调项）。**导入** 核对 nekotune/1 版本、SHA-256、网卡 ID、支持项和参数范围，确认变更后保存。**还原** 恢复调优前的网卡参数和协议默认缓冲区。文件只包含调优值和适配信息。要发布面向指定网卡的新开关，见 [网卡实验包](Experiments)。

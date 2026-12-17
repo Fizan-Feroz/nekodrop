@@ -40,6 +40,9 @@ fn hardware(v: &Value) -> bool {
         .all(|x| x.len() == 4 && x.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 fn binding(k: &str, v: &Value) -> bool {
+    if let Some((p, key)) = nekodrop_transfer::tuning::field(k) {
+        return nekodrop_transfer::tuning::valid(p, &json!({key:v}));
+    }
     if k == "pinChannel" {
         matches!(v.as_u64(), Some(0 | 6 | 44 | 149))
     } else {
@@ -158,10 +161,23 @@ fn package_contract() {
     ))
     .unwrap();
     assert!(valid(&pkg));
-    let mut entries=Vec::new();
-    StoreCatalog::experiment_entries(include_str!("../../../../../examples/experiment-index.json"),"test",&mut entries);
-    assert_eq!(entries.len(),1);
-    assert!(StoreCatalog::verify_bytes_sha256(include_bytes!("../../../../../examples/ax210-throughput.nekoexp"),entries[0]["sha256"].as_str().unwrap()));
+    let mut perf = pkg.clone();
+    perf["features"][0]["on"] = json!({"airdrop.fileRead":384,"xiaomi-lyra.receiveLanes":4});
+    perf["features"][0]["off"] = json!({"airdrop.fileRead":512,"xiaomi-lyra.receiveLanes":8});
+    assert!(valid(&perf));
+    perf["features"][0]["on"]["xiaomi-lyra.receiveLanes"] = json!(9);
+    assert!(!valid(&perf));
+    let mut entries = Vec::new();
+    StoreCatalog::experiment_entries(
+        include_str!("../../../../../examples/experiment-index.json"),
+        "test",
+        &mut entries,
+    );
+    assert_eq!(entries.len(), 1);
+    assert!(StoreCatalog::verify_bytes_sha256(
+        include_bytes!("../../../../../examples/ax210-throughput.nekoexp"),
+        entries[0]["sha256"].as_str().unwrap()
+    ));
     for (path, v) in [
         ("/hardware/0", json!("*")),
         ("/features/0/on", json!({"run":"cmd"})),

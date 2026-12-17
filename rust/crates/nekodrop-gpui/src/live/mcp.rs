@@ -498,6 +498,31 @@ pub(super) async fn exercise(
 ) {
     use std::io::{BufRead, Write};
     use std::process::{Command, Stdio};
+    let native = async |name: &'static str, args: Value| {
+        let (send, recv) = oneshot::channel();
+        tx.send(super::Action::Request(name, args, send)).unwrap();
+        recv.await.unwrap()
+    };
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../examples/ax210-throughput.nekoexp");
+    native("experiment_file", json!({"path":path}))
+        .await
+        .unwrap();
+    assert!(
+        native("experiment_file", json!({"path":path}))
+            .await
+            .is_err()
+    );
+    let installed = native("installed", json!({})).await.unwrap();
+    assert_eq!(installed["experiments"][0]["id"], "ax210-throughput");
+    native("experiment_remove", json!({"id":"ax210-throughput"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        native("installed", json!({})).await.unwrap()["experiments"],
+        json!([])
+    );
+    println!("MCP QA: local experiment import, duplicate rejection and removal verified");
     let mut child = Command::new(nekodrop_mcp::plugin().unwrap())
         .arg("--stdio")
         .stdin(Stdio::piped())
@@ -554,7 +579,7 @@ pub(super) async fn exercise(
         serde_json::from_str(v["content"][0]["text"].as_str().unwrap()).unwrap()
     };
     let params = json!({"protocol":"localsend"});
-    let patch = json!({"protocol":"localsend","kib":{"fileRead":87,"receiveCopy":43}});
+    let patch = json!({"protocol":"localsend","values":{"fileRead":87,"receiveCopy":43}});
     assert_eq!(call("buffer_trial", patch.clone())["isError"], true);
     tx.send(super::Action::McpDuration(3)).unwrap();
     tx.send(super::Action::McpTune(true)).unwrap();
@@ -569,14 +594,14 @@ pub(super) async fn exercise(
     assert_eq!(
         call(
             "buffer_trial",
-            json!({"protocol":"localsend","kib":{"fileRead":8193}})
+            json!({"protocol":"localsend","values":{"fileRead":8193}})
         )["isError"],
         true
     );
     let export = parse(call("profile_export", json!({})));
     assert!(nekodrop_transfer::tuning::validate(&export, &Value::Null));
     assert_eq!(
-        export["profile"]["buffersKiB"]["localsend"]["receiveCopy"],
+        export["profile"]["transfer"]["localsend"]["receiveCopy"],
         43
     );
     tx.send(super::Action::McpSave(false)).unwrap();
@@ -600,7 +625,7 @@ pub(super) async fn exercise(
     assert_eq!(
         parse(call(
             "buffer_trial",
-            json!({"protocol":"localsend","kib":{"fileRead":321}})
+            json!({"protocol":"localsend","values":{"fileRead":321}})
         ))["current"]["fileRead"],
         321
     );
