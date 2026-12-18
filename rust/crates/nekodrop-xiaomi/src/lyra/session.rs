@@ -10,6 +10,7 @@ struct Channel {
     peer: u32,
     full: u32,
     key: Option<[u8; 32]>,
+    early_port: Option<Vec<u8>>,
 }
 impl Channel {
     fn decode(&self, f: &LogicalFrameMsg) -> Result<LogicalInner> {
@@ -24,6 +25,18 @@ impl Channel {
         let i = LogicalInner::decode(&raw[..])?;
         ensure(i.close.is_none(), "peer closed logical channel")?;
         Ok(i)
+    }
+    // Keep one authenticated media port request if the SDK frame arrives
+    // before the service ACK (#550). It is consumed only after the ACK.
+    fn remember_port(&mut self, slot: u8, frame: &[u8]) {
+        if self.local != u32::from(slot) || self.early_port.is_some() {
+            return;
+        }
+        if let Some(key) = &self.key {
+            if let Ok(Some(request)) = sdk_control(key, frame, 2) {
+                self.early_port = Some(request);
+            }
+        }
     }
     fn key(&self) -> Result<&[u8; 32]> {
         Ok(self.key.as_ref().ok_or("missing channel key")?)
@@ -161,6 +174,13 @@ impl Session {
     }
     // Keep servicing the physical heartbeat and networking requests during file I/O.
     async fn next(&mut self, want: u8) -> Result<(u8, Vec<u8>)> {
+        self.next_with_port(want, None).await
+    }
+    async fn next_with_port(
+        &mut self,
+        want: u8,
+        mut inbound: Option<&mut Channel>,
+    ) -> Result<(u8, Vec<u8>)> {
         loop {
             let p = timeout(Duration::from_secs(150), self.primary.recv()).await??;
             ensure(
@@ -201,6 +221,11 @@ impl Session {
                 if kind == 5 && want == 5 {
                     return Ok((b[0], b[1..].to_vec()));
                 }
+                if kind == 5 && want == 2 {
+                    if let Some(c) = inbound.as_deref_mut() {
+                        c.remember_port(b[0], &b[1..]);
+                    }
+                }
             } else if kind == 2 && want == 2 {
                 return Ok((2, b.to_vec()));
             }
@@ -209,8 +234,8 @@ impl Session {
     pub async fn maintain(&mut self) -> Result<()> {
         self.next(0).await.map(|_| ())
     }
-    async fn frame(&mut self) -> Result<LogicalFrameMsg> {
-        let (_, b) = self.next(2).await?;
+    async fn frame(&mut self, inbound: Option<&mut Channel>) -> Result<LogicalFrameMsg> {
+        let (_, b) = self.next_with_port(2, inbound).await?;
         Ok(LogicalOuter::decode(&b[..])?
             .envelope
             .and_then(|e| e.frame)
@@ -218,7 +243,7 @@ impl Session {
     }
     async fn read(&mut self, c: &mut Channel, server: bool) -> Result<LogicalInner> {
         loop {
-            let f = self.frame().await?;
+            let f = self.frame(server.then_some(&mut *c)).await?;
             if f.full() != c.full {
                 continue;
             }
@@ -284,7 +309,7 @@ impl Session {
     }
     async fn accept_channel(&mut self) -> Result<Channel> {
         let (c, service) = loop {
-            let f = self.frame().await?;
+            let f = self.frame(None).await?;
             if f.encrypted() {
                 continue;
             }
@@ -293,7 +318,7 @@ impl Session {
                 remote: f.local(),
                 peer: f.local(),
                 full: f.full(),
-                key: None,
+                ..Default::default()
             };
             if let Some(s) = c.decode(&f)?.sync {
                 if matches!(s.service(), SHARE | "pcmanager:miLyraShareTransfer") {
@@ -368,12 +393,17 @@ impl Session {
         express::Media::client(link, key, r.sdk_id()).await
     }
     pub async fn inbound(&mut self) -> Result<express::Media> {
-        let c = self.accept_channel().await?;
-        let c = timeout(Duration::from_secs(30), self.sdk(&c, 2))
+        let mut c = self.accept_channel().await?;
+        let request = self.port_request(&mut c).await?;
+        self.media((c, request)).await
+    }
+    async fn port_request(&mut self, c: &mut Channel) -> Result<Vec<u8>> {
+        if let Some(request) = c.early_port.take() {
+            return Ok(request);
+        }
+        timeout(Duration::from_secs(30), self.sdk(c, 2))
             .await
             .map_err(|_| "the phone did not ask for a media port")?
-            .map(|request| (c, request))?;
-        self.media(c).await
     }
     async fn media(&mut self, (c, request): (Channel, Vec<u8>)) -> Result<express::Media> {
         let s = UdpSocket::bind((self.ip, 0)).await?;
@@ -394,6 +424,60 @@ impl Session {
         .map_err(|_| format!("the phone did not reach UDP port {port} on this PC (firewall?)"))?
     }
 }
+#[tokio::test]
+async fn media_port_request_can_precede_service_ack() -> Result<()> {
+    let ip = Ipv4Addr::LOCALHOST;
+    let make = |primary| Session {
+        primary,
+        account: Arc::new(Account::fixture()),
+        device: NetworkDevice::default(),
+        peer_id: String::new(),
+        peer_type: 0,
+        network: Channel::default(),
+        ip,
+        peer: ip,
+    };
+    for early in [true, false] {
+        let socket = UdpSocket::bind((ip, 0)).await?;
+        let addr = SocketAddrV4::new(ip, socket.local_addr()?.port());
+        let phone = make(Link::connect(ip, addr).await?);
+        let tx = Channel {
+            local: 2,
+            remote: 128,
+            peer: 128,
+            full: 7,
+            key: Some([5; 32]),
+            ..Default::default()
+        };
+        let mut rx = Channel {
+            local: 128,
+            remote: 2,
+            peer: 2,
+            full: 7,
+            key: tx.key,
+            ..Default::default()
+        };
+        let request = msg!(PeerPortRequest,id:42,version:1,full:7,key:vec![9; 32]);
+        let ack = msg!(LogicalInner,kind:3,ack:LogicalAck::default());
+        if early {
+            phone.control(&tx, 2, request.clone()).await?;
+        }
+        phone.write(&tx, ack).await?;
+        if !early {
+            phone.control(&tx, 2, request.clone()).await?;
+        }
+        let mut pc = make(timeout(Duration::from_secs(3), Link::accept(socket, ip)).await??);
+        let received = timeout(Duration::from_secs(3), async {
+            assert_eq!(pc.read(&mut rx, true).await?.kind(), 3);
+            pc.port_request(&mut rx).await
+        })
+        .await??;
+        assert_eq!(received, request.encode_to_vec());
+        assert!(rx.early_port.is_none());
+    }
+    Ok(())
+}
+
 #[test]
 fn sync_prefix_is_not_a_successful_reply() -> Result<()> {
     assert!(networking(&[1, 255])?.is_none());
@@ -435,4 +519,18 @@ fn sdk_control_skips_unencrypted_frames() {
         "a media key is never taken in clear"
     );
     assert!(sdk_control(&[8; 32], &sealed(3), 3).is_err());
+
+    let mut c = Channel {
+        local: 128,
+        ..Default::default()
+    };
+    c.remember_port(128, &sealed(2));
+    assert!(c.early_port.is_none());
+    c.key = Some(key);
+    c.remember_port(127, &sealed(2));
+    c.remember_port(128, &clear(2));
+    c.remember_port(128, &sealed(3));
+    assert!(c.early_port.is_none());
+    c.remember_port(128, &sealed(2));
+    assert_eq!(c.early_port, Some(vec![8, 1]));
 }

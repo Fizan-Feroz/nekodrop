@@ -57,6 +57,19 @@ fn pem(path: PathBuf) -> Result<Vec<u8>> {
         .contents)
 }
 impl Account {
+    #[cfg(test)]
+    pub(super) fn fixture() -> Self {
+        Self {
+            path: PathBuf::new(),
+            uid: String::new(),
+            kind: 4,
+            full: String::new(),
+            key: SigningKey::random(&mut rand::rngs::OsRng),
+            issuer: Vec::new(),
+            cert: Vec::new(),
+        }
+    }
+
     pub fn load(path: PathBuf) -> Result<Self> {
         let doc = |file: &str| -> Result<Value> {
             Ok(serde_json::from_slice(&std::fs::read(path.join(file))?)?)
