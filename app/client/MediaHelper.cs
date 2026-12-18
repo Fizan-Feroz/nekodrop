@@ -39,13 +39,16 @@ public static partial class MediaHelper
         error = "";
         try
         {
-            if (TransferHistory.IsWebUrl(url))
+            var existing = paths.Where(p => File.Exists(p) || Directory.Exists(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            // Older records cached the first URL even when the file contained more text.
+            var useTextFile = preferText && existing.Count == 1 &&
+                string.Equals(Path.GetExtension(existing[0]), ".txt", StringComparison.OrdinalIgnoreCase);
+            if (!useTextFile && TransferHistory.IsWebUrl(url))
             {
                 Clipboard.SetText(url!);
                 label = TransferHistory.ShortUrlLabel(url!);
                 return true;
             }
-            var existing = paths.Where(p => File.Exists(p) || Directory.Exists(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (existing.Count == 0)
             {
                 error = L.T("clip.missing");

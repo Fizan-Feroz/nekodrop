@@ -204,36 +204,12 @@ impl TransferHistory {
             let Ok(text) = fs::read_to_string(path) else {
                 return String::new();
             };
-            if let Ok(re) = regex::Regex::new(r#"(?i)https?://[^\s<>"'\x00-\x1f\x7f]+"#) {
-                if let Some(m) = re.find(&text) {
-                    let url = m.as_str().trim_end_matches(|c: char| {
-                        matches!(
-                            c,
-                            '.' | ','
-                                | ';'
-                                | ':'
-                                | '!'
-                                | '?'
-                                | ')'
-                                | ']'
-                                | '}'
-                                | '）'
-                                | '】'
-                                | '》'
-                                | '。'
-                                | '，'
-                                | '；'
-                                | '：'
-                                | '！'
-                                | '？'
-                        )
-                    });
-                    return if Self::is_web_url(url) {
-                        url.to_string()
-                    } else {
-                        String::new()
-                    };
-                }
+            let url = text.trim_start_matches('\u{feff}').trim();
+            if crate::transfers::is_sendable_url(url)
+                && !url.contains(['<', '>', '"'])
+                && Self::is_web_url(url)
+            {
+                return url.to_owned();
             }
         }
         String::new()
@@ -359,6 +335,20 @@ fn host_is_valid(host: &str) -> bool {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn mixed_text_is_not_a_shortcut() {
+        let dir = test_dir("mixed");
+        let file = dir.join("share.txt");
+        for s in ["标题 https://example.com/", "https://example.com/a 后记",
+                  "https://a.example/\r\nhttps://b.example/"] {
+            fs::write(&file, s).unwrap();
+            assert_eq!(TransferHistory::try_read_url_file(&file), "");
+            assert_eq!(crate::media_and_folders::ReceivedText::try_read_batch(&[&file]).as_deref(), Some(s));
+        }
+        fs::write(&file, "\u{feff} https://example.com/(a)\r\n").unwrap();
+        assert_eq!(TransferHistory::try_read_url_file(&file), "https://example.com/(a)");
+    }
 
     fn test_dir(name: &str) -> PathBuf {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

@@ -51,7 +51,8 @@ internal static class RelaySelfTest
                 ["notes.txt", "link.txt", "share.TXT", "multiple.txt", "link.webloc", "web.url"],
                 new Dictionary<string, string>());
             if (!mixed.Files.SequenceEqual([notes, link, share, multiple]) || !mixed.Temp.SequenceEqual(mixed.Files) ||
-                TransferHistory.TryReadUrlFile(share) != "https://b23.tv/xxxx" ||
+                TransferHistory.TryReadUrlFile(share) != "" ||
+                TransferHistory.TryReadUrlFile(multiple) != "" ||
                 TransferHistory.TryReadUrlFile(link) != wiki ||
                 TransferHistory.TryReadUrlFile(shortcut) != "https://example.org/?a=1&b=2")
                 throw new InvalidOperationException("Relay must keep text attachments and preserve exact shortcut URLs");

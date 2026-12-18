@@ -2,7 +2,6 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -86,7 +85,7 @@ public sealed class TransferRecord
 /// <summary>
 /// Persists recent AirDrop transfers in %LocalAppData%\nekodrop\history.json.
 /// </summary>
-public static partial class TransferHistory
+public static class TransferHistory
 {
     public const int MaxEntries = 200;
 
@@ -174,15 +173,8 @@ public static partial class TransferHistory
             else if (ext == ".txt" && new FileInfo(path).Length <= 4096)
             {
                 var text = File.ReadAllText(path).Trim();
-                // Keep a standalone URL intact, but still offer link actions for app shares with a title.
-                if (!text.Any(char.IsWhiteSpace) && text.IndexOfAny(['<', '>', '"']) < 0 && IsWebUrl(text))
+                if (!text.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) && text.IndexOfAny(['<', '>', '"']) < 0 && IsWebUrl(text))
                     return text;
-                var m = PlainTextUrlRegex().Match(text);
-                if (m.Success)
-                {
-                    var url = m.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '）', '】', '》', '。', '，', '；', '：', '！', '？');
-                    return IsWebUrl(url) ? url : "";
-                }
             }
         }
         catch (Exception) { }
@@ -202,6 +194,4 @@ public static partial class TransferHistory
         return string.IsNullOrEmpty(path) ? uri.Host : uri.Host + path;
     }
 
-    [GeneratedRegex(@"https?://[^\s<>""'\x00-\x1f\x7f]+", RegexOptions.IgnoreCase)]
-    private static partial Regex PlainTextUrlRegex();
 }

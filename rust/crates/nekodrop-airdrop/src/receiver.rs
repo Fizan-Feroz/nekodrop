@@ -44,9 +44,6 @@ pub const END_MARKER_WAIT: Duration = Duration::from_millis(500);
 pub const MAX_METADATA_BYTES: u64 = 1024 * 1024;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_PREVIEW_BYTES: usize = 2 * 1024 * 1024;
-const LINK_TRAILING_PUNCT: &[char] = &[
-    '.', ',', ';', ':', '!', '?', ')', ']', '}', '）', '】', '》', '。', '，', '；', '：', '！', '？',
-];
 
 const MEDIA_CAPABILITIES: &[u8] = br#"{"Version":1}"#;
 /// Apple PFMediaCapabilities v3, as a live iOS 26 iPhone and Apple Silicon Mac answer
@@ -130,41 +127,72 @@ pub fn is_web_link(item: &str) -> bool {
     !host.is_empty()
 }
 
-pub fn extract_web_links(ask: &plist::Dictionary) -> Vec<String> {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r#"https?://[^\s<>"'\x00-\x1f\x7f]+"#).unwrap());
+const SHARED_TEXT: &str = "shared-text.txt";
+
+/// Only a batch consisting entirely of URLs represents shortcuts. Keep original
+/// whitespace and order when a share contains a caption or free-form text.
+fn shared_items(ask: &plist::Dictionary, has_files: bool) -> (Vec<String>, Option<String>) {
     let Some(items) = ask.get("Items").and_then(|v| v.as_array()) else {
-        return Vec::new();
+        return (Vec::new(), None);
     };
-    let mut found = Vec::new();
-    let mut seen = HashSet::new();
-    let mut push = |url: &str| {
-        if is_web_link(url) && seen.insert(url.to_string()) {
-            found.push(url.to_string());
-        }
+    let contains_web_link = |s: &str| {
+        let lower = s.to_ascii_lowercase();
+        lower.contains("http://") || lower.contains("https://")
     };
+    let mut parts = Vec::new();
     for item in items {
         if let Some(s) = item.as_string() {
-            if is_web_link(s) {
-                push(s);
-                continue;
-            }
-            for m in re.find_iter(s) {
-                let cleaned = m.as_str().trim_end_matches(LINK_TRAILING_PUNCT);
-                push(cleaned);
-            }
+            parts.push(s);
         } else if let Some(dict) = item.as_dictionary() {
-            for val in dict.values() {
-                if let Some(s) = val.as_string() {
-                    for m in re.find_iter(s) {
-                        let cleaned = m.as_str().trim_end_matches(LINK_TRAILING_PUNCT);
-                        push(cleaned);
-                    }
+            for (key, value) in dict {
+                let Some(s) = value.as_string() else { continue };
+                // Metadata such as a type identifier is not part of the payload.
+                if matches!(key.to_ascii_lowercase().as_str(), "text" | "title" | "string" | "public.plain-text")
+                    || contains_web_link(s)
+                {
+                    parts.push(s);
                 }
             }
         }
     }
-    found
+    let mut urls = Vec::new();
+    let mut seen = HashSet::new();
+    let mut mixed = false;
+    for part in &parts {
+        let url = part.trim_start_matches('\u{feff}').trim();
+        if url.is_empty() {
+            continue;
+        }
+        if names::is_sendable_url(url) && !url.contains(['<', '>', '"']) {
+            if seen.insert(url) {
+                urls.push(url.to_owned());
+            }
+        } else {
+            mixed = true;
+        }
+    }
+    if mixed {
+        // File-only offers can also carry descriptive strings in Items.
+        if has_files && !parts.iter().any(|s| contains_web_link(s)) {
+            return (Vec::new(), None);
+        }
+        return (Vec::new(), Some(parts.join("\n")));
+    }
+    (urls, None)
+}
+
+fn store_shared_text(dest: &std::path::Path, text: &str) -> io::Result<String> {
+    use std::io::Write;
+    let (name, mut file) = store::open_new(dest, SHARED_TEXT)?;
+    let path = dest.join(&name);
+    if let Err(e) = file.write_all(text.as_bytes()) {
+        drop(file);
+        let _ = std::fs::remove_file(path);
+        return Err(e);
+    }
+    drop(file);
+    store::mark_as_downloaded(&path);
+    Ok(name)
 }
 
 fn save_preview_icon(ask: &plist::Dictionary, key: &str) -> String {
@@ -599,7 +627,7 @@ async fn handle_ask<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
         return false;
     }
 
-    let files: Vec<Announced> = ask
+    let mut files: Vec<Announced> = ask
         .get("Files")
         .and_then(|v| v.as_array())
         .map(|arr| {
@@ -622,11 +650,19 @@ async fn handle_ask<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
         })
         .unwrap_or_default();
 
-    let urls = extract_web_links(ask);
-    let has_links_kind = ask
-        .get("TransferType")
-        .and_then(|v| v.as_dictionary())
-        .is_some_and(|d| d.contains_key("links"));
+    let has_upload = !files.is_empty();
+    let (urls, text) = shared_items(ask, has_upload);
+    if let Some(text) = &text {
+        if text.len() as u64 > MAX_METADATA_BYTES {
+            let _ = reject(conn, "/Ask", 413, "shared text too large").await;
+            return false;
+        }
+        files.push(Announced {
+            name: SHARED_TEXT.into(),
+            size: Some(text.len() as u64),
+            kind: "public.plain-text".into(),
+        });
+    }
     let contact = identity::is_contact(ask.get("SenderRecordData").and_then(|v| v.as_data()));
     let tid = match ask.get("TransferID") {
         Some(PlistValue::Dictionary(d)) => d.get("id").and_then(|v| v.as_string()).map(str::to_string),
@@ -699,45 +735,40 @@ async fn handle_ask<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
         incoming.answered(&acc, "accepted");
     }
 
-    let mut links_stored = false;
-    if has_links_kind || !urls.is_empty() {
+    let inline_stored = text.is_some() || !urls.is_empty();
+    if inline_stored {
         let dest = settings.lock().unwrap_or_else(|e| e.into_inner()).dest.clone();
-        let mut stored_links = Vec::new();
-        for url in &urls {
-            match store::store_link(url, &dest) {
-                Ok(name) => {
-                    log::info!("link stored as {name}");
-                    stored_links.push(crate::extract::Stored {
-                        name,
-                        live_photo: None,
-                        mtime: None,
-                        ctime: None,
-                        atime: None,
-                    });
-                }
+        let mut stored = Vec::new();
+        let results = text.iter().map(|s| store_shared_text(&dest, s))
+            .chain(urls.iter().map(|url| store::store_link(url, &dest)));
+        for result in results {
+            match result {
+                Ok(name) => stored.push(crate::extract::Stored {
+                    name, live_photo: None, mtime: None, ctime: None, atime: None,
+                }),
                 Err(e) => {
-                    log::warn!("failed to store link {url}: {e}");
+                    log::warn!("failed to store shared item: {e}");
+                    incoming.failed(&acc, "could not save shared item");
+                    let _ = reject(conn, "/Ask", 500, "could not save shared item").await;
+                    return false;
                 }
             }
         }
-        if !stored_links.is_empty() {
-            incoming.stored(&acc, &stored_links);
-            links_stored = true;
-            acc.links_stored.store(true, Ordering::Release);
-        }
+        incoming.stored(&acc, &stored);
+        acc.links_stored.store(true, Ordering::Release);
     }
 
-    let close_after = links_stored && files.is_empty();
+    let close_after = inline_stored && !has_upload;
     let reply = identity_plist(settings, None);
     if answer(conn, &reply, close_after).await.is_err() {
         // Not yet in accepted_slot, so the connection's finalizer cannot do it.
-        if !links_stored { incoming.ask_abandoned(&acc); }
+        if !inline_stored { incoming.ask_abandoned(&acc); }
         return false;
     }
     if close_after {
         return false;
     }
-    if !links_stored {
+    if !inline_stored {
         incoming.watch_overdue(acc.clone());
     }
     *accepted_slot = Some(acc);
@@ -1116,6 +1147,68 @@ async fn stream_upload<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_items_distinguish_captions_from_url_batches() {
+        let classify = |items| {
+            let mut ask = plist::Dictionary::new();
+            ask.insert("Items".into(), PlistValue::Array(items));
+            shared_items(&ask, false)
+        };
+        let url = "https://example.org/a(b)";
+        let link = PlistValue::String(url.into());
+        assert_eq!(classify(vec![link.clone(), link.clone()]), (vec![url.to_string()], None));
+        assert_eq!(classify(vec![PlistValue::String("标题".into()), link]),
+            (vec![], Some(format!("标题\n{url}"))));
+        let mut dict = plist::Dictionary::new();
+        dict.insert("type".into(), PlistValue::String("public.text".into()));
+        dict.insert("value".into(), PlistValue::String(format!("{url} 说明")));
+        assert_eq!(classify(vec![PlistValue::Dictionary(dict)]), (vec![], Some(format!("{url} 说明"))));
+    }
+
+    #[tokio::test]
+    async fn mixed_text_items_are_saved_verbatim() {
+        let (inc, _) = crate::engine::tests::incoming();
+        let dir = std::env::temp_dir().join(format!("nd-items-{}", rand::random::<u64>()));
+        std::fs::create_dir(&dir).unwrap();
+        inc.settings.lock().unwrap().dest = dir.clone();
+        let original = "  标题\r\nhttps://example.com/a\r\n后记  ";
+        for _ in 0..2 {
+            let (_client, server) = tokio::io::duplex(65536);
+            let (_tx, mut rx) = watch::channel(false);
+            let mut slot = None;
+            let mut ask = plist::Dictionary::new();
+            ask.insert("Items".into(), PlistValue::Array(vec![PlistValue::String(original.into())]));
+            assert!(!handle_ask(&mut Conn::new(server), &ask, "::1", &mut slot,
+                &inc.settings, &inc, &mut rx).await);
+            assert!(slot.is_none() && !inc.busy());
+        }
+        let files: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
+        assert_eq!(files.len(), 2);
+        for path in files {
+            assert_eq!(path.extension().unwrap(), "txt");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+            std::fs::remove_file(path).unwrap();
+        }
+        std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn failed_inline_write_ends_offer_without_success() {
+        let (inc, buf) = crate::engine::tests::incoming();
+        inc.settings.lock().unwrap().dest = std::env::temp_dir().join(format!("missing-{}", rand::random::<u64>()));
+        let (_client, server) = tokio::io::duplex(65536);
+        let (_tx, mut rx) = watch::channel(false);
+        let mut slot = None;
+        let mut ask = plist::Dictionary::new();
+        ask.insert("Items".into(), PlistValue::Array(vec![PlistValue::String("see https://example.org/".into())]));
+        assert!(!handle_ask(&mut Conn::new(server), &ask, "::1", &mut slot,
+            &inc.settings, &inc, &mut rx).await);
+        assert!(slot.is_none() && !inc.busy());
+        let events = String::from_utf8(buf.lock().unwrap().clone()).unwrap();
+        assert!(events.contains("could not save shared item"));
+        assert!(!events.contains("\"stored\""));
+    }
 
     #[tokio::test]
     async fn dropped_ask_reply_ends_accepted_request() {

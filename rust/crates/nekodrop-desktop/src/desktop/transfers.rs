@@ -851,8 +851,10 @@ impl Transfers {
                             }
                         }
                     }
-                    if settings.auto_copy_received_text && !url.is_empty() {
-                        let _ = clipboard::set_clipboard_text(url);
+                    if settings.auto_copy_received_text {
+                        if let Some(text) = notifications::copy_text(&paths, url, trusted) {
+                            let _ = clipboard::set_clipboard_text(&text);
+                        }
                     }
                     let forward = if trusted_dir {
                         paths

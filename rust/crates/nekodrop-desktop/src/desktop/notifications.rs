@@ -10,6 +10,16 @@ pub(super) fn link(msg: &Value, paths: &[String], trusted: bool) -> String {
     if paths.len() > 1 {
         return String::new();
     }
+    // A sender's URL hint must not override the actual shared text.
+    if let Some(path) = paths.first().map(Path::new).filter(|p| {
+        p.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
+    }) {
+        return if trusted && !path.is_symlink() {
+            TransferHistory::try_read_url_file(path)
+        } else {
+            String::new()
+        };
+    }
     if let Some(url) = msg["urls"]
         .as_array()
         .filter(|urls| urls.len() == 1)
@@ -28,6 +38,16 @@ pub(super) fn link(msg: &Value, paths: &[String], trusted: bool) -> String {
         return TransferHistory::try_read_url_file(path);
     }
     String::new()
+}
+
+pub(super) fn copy_text(paths: &[String], url: &str, trusted: bool) -> Option<String> {
+    if !url.is_empty() {
+        return Some(url.to_owned());
+    }
+    if !trusted {
+        return None;
+    }
+    nekodrop_core::media_and_folders::ReceivedText::try_read_batch(paths)
 }
 
 pub(super) fn icon(protocol: &str, msg: &Value) -> Option<PathBuf> {
@@ -174,6 +194,24 @@ pub(super) fn done(id: &str, title: String, body: String, folder: Option<PathBuf
 mod tests {
     use super::*;
     use nekodrop_win_shell::toast::build_toast_xml;
+
+    #[test]
+    fn mixed_text_wins_over_url_hint_only_for_trusted_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("share.TXT");
+        let text = "  标题 https://example.org/\r\n第二行  ";
+        std::fs::write(&path, text).unwrap();
+        let paths = vec![path.to_string_lossy().into_owned()];
+        let msg = json!({"urls":["https://example.org/"]});
+        for trusted in [false, true] {
+            let url = link(&msg, &paths, trusted);
+            assert!(url.is_empty());
+            assert_eq!(copy_text(&paths, &url, trusted).as_deref(), trusted.then_some(text));
+        }
+        std::fs::write(path, "https://example.org/another\r\n").unwrap();
+        assert_eq!(link(&msg, &paths, true), "https://example.org/another");
+        assert_eq!(link(&msg, &[], false), "https://example.org/");
+    }
 
     #[test]
     fn stored_shortcut_becomes_an_actionable_link_without_urls_field() {

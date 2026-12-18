@@ -450,6 +450,12 @@ pub fn set_clipboard_dual(
     url: Option<&str>,
     prefer_text: bool,
 ) -> ClipboardResult {
+    // Older records cached the first embedded URL even for mixed text.
+    let url = url.filter(|_| {
+        !(prefer_text && paths.len() == 1
+            && paths[0].extension().is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
+            && paths[0].is_file() && !paths[0].is_symlink())
+    });
     if let Some(u) = url {
         if TransferHistory::is_web_url(u) {
             return match set_clipboard_text(u) {

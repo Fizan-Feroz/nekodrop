@@ -139,7 +139,7 @@ impl Desktop {
                     items.remove(i);self.core.save_history(&items).map_err(err)?;
                 }else if cmd=="copy_history_item"{
                     let paths=r.paths.iter().map(PathBuf::from).collect::<Vec<_>>();
-                    let result=clipboard::set_clipboard_dual(&paths,r.is_link().then_some(&r.url),false);
+                    let result=clipboard::set_clipboard_dual(&paths,r.is_link().then_some(&r.url),r.is_received());
                     if !result.ok{return Err(result.error);}
                 }else{
                     let mut explorer=std::process::Command::new("explorer.exe");
