@@ -294,7 +294,7 @@
   "mcp.done": "完成",
   "mcp.immediate": "權限變更立即生效",
   "mcp.copy": "複製",
-  "mcp.setupPrompt": "請以目前用戶端的格式新增本機 nekodrop MCP，保留其他設定，呼叫 overview 驗證連線。設定：{0}",
+  "mcp.setupPrompt": "請將 nekodrop 新增為本機的 MCP 伺服器（名稱 `nekodrop`，傳輸方式 `stdio`，指令 `{0}`，參數 `--stdio`）。請依目前 AI 用戶端的格式寫入 MCP 設定，保留其他設定，並告訴我如何重新載入設定使其生效。生效後，請呼叫 `overview` 驗證連線。",
   "mcp.status": "服務狀態",
   "mcp.off": "未啟用",
   "mcp.failed": "操作失敗，請重試",

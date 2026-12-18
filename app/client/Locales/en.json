@@ -294,7 +294,7 @@
   "mcp.done": "Done",
   "mcp.immediate": "Access changes take effect immediately",
   "mcp.copy": "Copy",
-  "mcp.setupPrompt": "Add this local nekodrop MCP server in your client's format. Preserve other servers, then call overview to verify. {0}",
+  "mcp.setupPrompt": "Please add nekodrop as a local MCP server (name `nekodrop`, transport `stdio`, command `{0}`, argument `--stdio`). Write it to this AI client’s MCP configuration in the format it expects. Keep all other settings and tell me how to reload the configuration. Once it takes effect, call `overview` to verify the connection.",
   "mcp.status": "Service status",
   "mcp.off": "Off",
   "mcp.failed": "Failed · Retry",

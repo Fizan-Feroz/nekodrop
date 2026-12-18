@@ -294,7 +294,7 @@
   "mcp.done": "完了",
   "mcp.immediate": "権限の変更はすぐに反映されます",
   "mcp.copy": "コピー",
-  "mcp.setupPrompt": "ほかの設定を保持し、現在のクライアントの形式でローカルの nekodrop MCP を追加してください。overview で接続を確認してください。設定：{0}",
+  "mcp.setupPrompt": "nekodrop をローカル MCP サーバーとして追加してください（名前 `nekodrop`、通信方式 `stdio`、コマンド `{0}`、引数 `--stdio`）。現在の AI クライアントの形式で MCP 設定に書き込み、ほかの設定は変更せず、設定を再読み込みして反映する方法を教えてください。反映後、`overview` を呼び出して接続を確認してください。",
   "mcp.status": "サービスの状態",
   "mcp.off": "オフ",
   "mcp.failed": "失敗・再試行",

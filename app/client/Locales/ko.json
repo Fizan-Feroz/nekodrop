@@ -294,7 +294,7 @@
   "mcp.done": "완료",
   "mcp.immediate": "권한 변경은 즉시 적용됩니다",
   "mcp.copy": "복사",
-  "mcp.setupPrompt": "기존 설정을 유지하고 현재 클라이언트 형식에 맞게 로컬 nekodrop MCP를 추가하세요. overview로 연결을 확인하세요. 설정: {0}",
+  "mcp.setupPrompt": "nekodrop을 로컬 MCP 서버로 추가해 주세요(이름 `nekodrop`, 전송 방식 `stdio`, 명령 `{0}`, 인수 `--stdio`). 현재 AI 클라이언트의 형식에 맞춰 MCP 설정에 저장하고 다른 설정은 그대로 두세요. 설정을 다시 불러와 적용하는 방법을 알려 주세요. 적용 후 `overview`를 호출해 연결을 확인해 주세요.",
   "mcp.status": "서비스 상태",
   "mcp.off": "꺼짐",
   "mcp.failed": "실패 · 재시도",

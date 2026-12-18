@@ -321,6 +321,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn setup_prompt_names_the_local_command_in_every_locale() {
+        let path = Path::new(r"D:\Apps\猫 传送\nekodrop-mcp.exe");
+        for &(code, _) in SUPPORTED_LOCALES {
+            let text = L::f_for(code, "mcp.setupPrompt", &[&path.display()]);
+            for token in ["`nekodrop`", "`stdio`", "`--stdio`", "`overview`"] {
+                assert!(text.contains(token), "{code}: missing {token}");
+            }
+            assert!(text.contains(&format!("`{}`", path.display())), "{code}");
+        }
+    }
+
+    #[test]
     fn l10n_self_test_and_formatting() {
         let (langs, count) = L::self_test().expect("all 9 locales valid");
         assert_eq!(langs, 9);

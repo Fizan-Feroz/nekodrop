@@ -176,8 +176,12 @@ impl Ui {
             let y = setup.row(cx, L::t(key), L::t(&format!("{key}.hint")), 84., false);
             setup.child(click(button(436.,y-15.,84.,30.,L::t("mcp.copy"),false),91202+i,cx,move|s,_,cx|{
                 if let Ok(path)=nekodrop_mcp::plugin(){
-                    let config=serde_json::json!({"mcpServers":{"nekodrop":{"command":path,"args":["--stdio"]}}});
-                    let text=if i==0{L::f("mcp.setupPrompt",&[&config])}else{serde_json::to_string_pretty(&config).unwrap_or_default()};
+                    let text = if i == 0 {
+                        L::f("mcp.setupPrompt", &[&path.display()])
+                    } else {
+                        let config = serde_json::json!({"mcpServers":{"nekodrop":{"command":path,"args":["--stdio"]}}});
+                        serde_json::to_string_pretty(&config).unwrap_or_default()
+                    };
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
                     s.prefs.message=L::t("plugin.copied");
                 }

@@ -294,7 +294,7 @@
   "mcp.done": "Terminé",
   "mcp.immediate": "Les autorisations changent immédiatement",
   "mcp.copy": "Copier",
-  "mcp.setupPrompt": "Ajoute ce serveur MCP nekodrop local au format du client actuel, conserve les autres réglages et vérifie la connexion avec overview : {0}",
+  "mcp.setupPrompt": "Ajoute nekodrop comme serveur MCP local (nom `nekodrop`, transport `stdio`, commande `{0}`, argument `--stdio`). Enregistre-le dans la configuration MCP de ce client IA au format attendu. Conserve les autres réglages et explique-moi comment recharger la configuration. Une fois la configuration appliquée, appelle `overview` pour vérifier la connexion.",
   "mcp.status": "État du service",
   "mcp.off": "Désactivé",
   "mcp.failed": "Échec · Réessayer",

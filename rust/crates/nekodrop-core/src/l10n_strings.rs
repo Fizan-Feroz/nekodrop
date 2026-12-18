@@ -297,7 +297,7 @@ pub static STRINGS: &[(&str, &str, &str)] = &[
     ("mcp.done", "完成", "Done"),
     ("mcp.immediate", "权限更改即时生效", "Access changes take effect immediately"),
     ("mcp.copy", "复制", "Copy"),
-    ("mcp.setupPrompt", "请按当前客户端的格式添加本地 nekodrop MCP，保留其他配置，调用 overview 验证连接。配置：{0}", "Add this local nekodrop MCP server in your client's format. Preserve other servers, then call overview to verify. {0}"),
+    ("mcp.setupPrompt", "请将 nekodrop 添加为本机的 MCP 服务器（名称 `nekodrop`，传输方式 `stdio`，命令 `{0}`，参数 `--stdio`）。请按当前 AI 客户端的格式写入 MCP 配置，保留其他设置，并告诉我如何重新加载配置使其生效。生效后，请调用 `overview` 验证连接。", "Please add nekodrop as a local MCP server (name `nekodrop`, transport `stdio`, command `{0}`, argument `--stdio`). Write it to this AI client’s MCP configuration in the format it expects. Keep all other settings and tell me how to reload the configuration. Once it takes effect, call `overview` to verify the connection."),
     ("mcp.status", "服务状态", "Service status"),
     ("mcp.off", "未启用", "Off"),
     ("mcp.failed", "操作失败，请重试", "Failed · Retry"),
